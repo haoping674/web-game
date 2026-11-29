@@ -23,6 +23,7 @@ const AshboundGame = lazy(() => import('./games/ashbound/AshboundGame'))
 const SlideTenGame = lazy(() => import('./games/slide-ten/SlideTenGame'))
 const SecondSenseGame = lazy(() => import('./games/second-sense/SecondSenseGame'))
 const LengthSenseGame = lazy(() => import('./games/length-sense/LengthSenseGame'))
+const ShapeSenseGame = lazy(() => import('./games/shape-sense/ShapeSenseGame'))
 const TissueRollGame = lazy(() => import('./games/tissue-roll/TissueRollGame'))
 const ColaShakeGame = lazy(() => import('./games/cola-shake/ColaShakeGame'))
 
@@ -126,6 +127,8 @@ function App() {
                 <ColaShakeGame globalSettings={storage.globalSettings} highScore={storage.games.colaShake.highScore} onProgressChange={refreshStorage} platformSettingsOpen={settingsOpen} />
               ) : pathname === '/games/tissue-roll' ? (
                 <TissueRollGame globalSettings={storage.globalSettings} progress={storage.games.tissueRoll} onProgressChange={refreshStorage} platformSettingsOpen={settingsOpen} />
+              ) : pathname === '/games/shape-sense' ? (
+                <ShapeSenseGame progress={storage.games.shapeSense} onProgressChange={refreshStorage} platformSettingsOpen={settingsOpen} />
               ) : pathname === '/games/length-sense' ? (
                 <LengthSenseGame globalSettings={storage.globalSettings} onProgressChange={refreshStorage} platformSettingsOpen={settingsOpen} />
               ) : pathname === '/games/second-sense' ? (

@@ -1,4 +1,4 @@
-export type GameId = 'fruitSum' | 'colorLinks' | 'sproutIsland' | 'ashbound' | 'slideTen' | 'secondSense' | 'lengthSense' | 'tissueRoll' | 'colaShake'
+export type GameId = 'fruitSum' | 'colorLinks' | 'sproutIsland' | 'ashbound' | 'slideTen' | 'secondSense' | 'lengthSense' | 'shapeSense' | 'tissueRoll' | 'colaShake'
 
 export type GameDefinition = {
   id: GameId
@@ -28,6 +28,15 @@ export const GAME_REGISTRY = [
     route: '/games/tissue-roll',
     status: 'available',
     accent: '#776047',
+  },
+  {
+    id: 'shapeSense',
+    name: '畫圖形挑戰',
+    eyebrow: 'SHAPE SENSE',
+    description: '用滑鼠或手指一筆畫出圓形、正三角形、正方形或正五邊形，放開後看得分與參考圖形。',
+    route: '/games/shape-sense',
+    status: 'available',
+    accent: '#52664f',
   },
   {
     id: 'lengthSense',

@@ -7,6 +7,7 @@ import {
   recordColorLinksResult,
   recordGameResult,
   recordTimingResult,
+  recordShapeResult,
   recordLengthResult,
   resetGameProgress,
 } from './appStorage'
@@ -24,6 +25,19 @@ function createStorage(initial: Record<string, string> = {}): Storage {
 }
 
 describe('platform storage', () => {
+  it('keeps old integer shape records and compares new results to the hundredth', () => {
+    const storage = createStorage({ [APP_STORAGE_KEY]: JSON.stringify({
+      games: { shapeSense: { shapeBestScores: { circle: 92, square: 91.14 } } },
+    }) })
+    expect(recordShapeResult('square', 91.15, storage)).toBe(91.15)
+    expect(recordShapeResult('square', 91.14, storage)).toBe(91.15)
+    expect(recordShapeResult('circle', 92.01, storage)).toBe(92.01)
+    expect(readAppStorage(storage).games.shapeSense).toMatchObject({
+      highScore: 92.01,
+      shapeBestScores: { circle: 92.01, square: 91.15 },
+    })
+  })
+
   it('keeps random timing records separate even when the random draw equals a fixed target', () => {
     const storage = createStorage()
     recordTimingResult(3, 80, storage)

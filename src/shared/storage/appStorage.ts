@@ -1,4 +1,5 @@
 import type { GameId } from '../../app/gameRegistry'
+import { roundShapeScore, SHAPES, type ShapeId } from '../../games/shape-sense/model'
 import { COLOR_LINKS_CONFIG } from '../../games/color-links/config'
 
 export const APP_STORAGE_KEY = 'orchard-arcade-v1'
@@ -21,6 +22,7 @@ export type GameProgress = {
   timingRandomBestMs?: number
   scoreRule?: 'fruit-count' | 'hold-centimeters' | 'drag-centimeters'
   lengthLegacyRecord?: { highScore: number; gamesPlayed: number; lengthBestErrorBp?: number; lastPlayedAt?: string }
+  shapeBestScores?: Partial<Record<ShapeId, number>>
   highScore: number
   bestTimeSeconds?: number
   gamesPlayed: number
@@ -50,6 +52,7 @@ export const DEFAULT_APP_STORAGE: AppStorage = {
     slideTen: { ...DEFAULT_PROGRESS, scoreRule: 'fruit-count' },
     secondSense: { ...DEFAULT_PROGRESS },
     lengthSense: { ...DEFAULT_PROGRESS },
+    shapeSense: { ...DEFAULT_PROGRESS },
     tissueRoll: { ...DEFAULT_PROGRESS },
     colaShake: { ...DEFAULT_PROGRESS },
   },
@@ -88,6 +91,17 @@ function normalizeProgress(value: unknown): GameProgress {
     ...(lastPlayedAt ? { lastPlayedAt } : {}),
     ...(tutorialSeen ? { tutorialSeen: true } : {}),
   }
+}
+
+function normalizeShapeProgress(value: unknown): GameProgress {
+  const progress = normalizeProgress(value)
+  const scores = isRecord(value) && isRecord(value.shapeBestScores) ? value.shapeBestScores : {}
+  const shapeBestScores: Partial<Record<ShapeId, number>> = {}
+  for (const { id } of SHAPES) {
+    const score = scores[id]
+    if (typeof score === 'number' && score >= 0 && score <= 100) shapeBestScores[id] = roundShapeScore(score)
+  }
+  return { ...progress, shapeBestScores, highScore: Math.max(0, ...Object.values(shapeBestScores)) }
 }
 
 function normalizeColorLinksProgress(value: unknown): GameProgress {
@@ -222,6 +236,7 @@ export function readAppStorage(storage?: Storage): AppStorage {
         slideTen: normalizeSlideProgress(games.slideTen),
         secondSense: normalizeTimingProgress(games.secondSense),
         lengthSense: normalizeLengthProgress(games.lengthSense),
+        shapeSense: normalizeShapeProgress(games.shapeSense),
         colaShake: normalizeProgress(games.colaShake),
         tissueRoll: {
           ...normalizeProgress(games.tissueRoll),
@@ -268,6 +283,26 @@ export function recordGameResult(gameId: GameId, score: number, storage?: Storag
       },
     },
   }, storage)
+}
+
+export function recordShapeResult(shape: ShapeId, score: number, storage?: Storage): number {
+  const current = readAppStorage(storage)
+  const progress = current.games.shapeSense
+  const best = Math.max(progress.shapeBestScores?.[shape] ?? 0, score)
+  saveAppStorage({
+    ...current,
+    games: {
+      ...current.games,
+      shapeSense: {
+        ...progress,
+        shapeBestScores: { ...progress.shapeBestScores, [shape]: best },
+        highScore: Math.max(progress.highScore, best),
+        gamesPlayed: progress.gamesPlayed + 1,
+        lastPlayedAt: new Date().toISOString(),
+      },
+    },
+  }, storage)
+  return best
 }
 
 export function recordColorLinksResult(
