@@ -1,5 +1,5 @@
 import { translate } from '../app/translate'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { BOARD_COLUMNS, BOARD_ROWS, TARGET_SUM } from '../game/constants'
 import type { ComboClearEffect, EffectLevel } from '../game/comboEffects'
 import { getRectangleCells, isPointInRect, normalizeRect, sumSelection } from '../game/selectionCalculator'
@@ -9,6 +9,7 @@ import { FruitCell } from './FruitCell'
 import { ParticleLayer } from './ParticleLayer'
 import { BoardCountdown } from './BoardCountdown'
 import { getCountdownPhase } from './countdown'
+import harvestSparkUrl from './assets/harvest-spark.png'
 
 type GameBoardProps = {
   board: CellValue[][]
@@ -235,19 +236,22 @@ export function GameBoard({ board, onSelectionEnd, disabled = false, hint = null
     ? normalizeRect(selection)
     : invalidRect ?? (keyboardStart ? normalizeRect({ start: keyboardStart, end: keyboardPoint }) : hint)
   const currentSum = activeSelection ? sumSelection(board, activeSelection) : 0
-  const selectedCount = activeSelection ? getRectangleCells(activeSelection).filter(({ row, column }) => board[row]?.[column] !== null).length : 0
   const selectionState = currentSum === TARGET_SUM ? 'is-success' : currentSum > TARGET_SUM ? 'is-over' : ''
-  const feedback = currentSum === TARGET_SUM ? translate('剛好 10，可以消除！') : currentSum > TARGET_SUM ? `${currentSum} / 10，超過 ${currentSum - TARGET_SUM}` : `${currentSum} / 10，還差 ${TARGET_SUM - currentSum}`
+  const feedback = currentSum === TARGET_SUM
+    ? translate('可以消除')
+    : translate(currentSum > TARGET_SUM ? '超過 {amount}' : '還差 {amount}').replace('{amount}', String(Math.abs(TARGET_SUM - currentSum)))
   const overlayStyle = activeSelection
     ? isPortrait
       ? { gridColumn: `${activeSelection.start.row + 1} / ${activeSelection.end.row + 2}`, gridRow: `${activeSelection.start.column + 1} / ${activeSelection.end.column + 2}` }
       : { gridColumn: `${activeSelection.start.column + 1} / ${activeSelection.end.column + 2}`, gridRow: `${activeSelection.start.row + 1} / ${activeSelection.end.row + 2}` }
     : undefined
-  const selectionSumStyle = activeSelection
-    ? isPortrait
-      ? { gridColumn: activeSelection.start.row + 1, gridRow: activeSelection.start.column + 1 }
-      : { gridColumn: activeSelection.start.column + 1, gridRow: activeSelection.start.row + 1 }
-    : undefined
+  const selectionCenter = activeSelection && (isPortrait
+    ? (activeSelection.start.row + activeSelection.end.row + 1) / (2 * BOARD_ROWS)
+    : (activeSelection.start.column + activeSelection.end.column + 1) / (2 * BOARD_COLUMNS))
+  const selectionSumStyle = activeSelection ? {
+    gridRow: isPortrait ? activeSelection.start.column + 1 : activeSelection.start.row + 1,
+    '--selection-center': `${Number(selectionCenter) * 100}%`,
+  } as CSSProperties : undefined
   const cursorStyle = isPortrait
     ? { gridColumn: keyboardPoint.row + 1, gridRow: keyboardPoint.column + 1 }
     : { gridColumn: keyboardPoint.column + 1, gridRow: keyboardPoint.row + 1 }
@@ -282,6 +286,7 @@ export function GameBoard({ board, onSelectionEnd, disabled = false, hint = null
 
   return (
     <div className={`board-frame${multiPointerBlocked ? ' is-multi-pointer' : ''}`} data-countdown-phase={countdownPhase}>
+      {effectLevel === 'full' ? <link rel="preload" href={harvestSparkUrl} as="image" media="(prefers-reduced-motion: no-preference)" /> : null}
       {countdownSeconds !== undefined && countdownPhase !== undefined ? <BoardCountdown seconds={countdownSeconds} phase={countdownPhase} animated={effectLevel === 'full'} /> : null}
       <div
         ref={boardRef}
@@ -326,7 +331,10 @@ export function GameBoard({ board, onSelectionEnd, disabled = false, hint = null
         }))}
         {activeSelection ? <>
           <div className={`selection-overlay ${selectionState}${invalid ? ' is-invalid' : ''}${hint && activeSelection === hint ? ' is-hint' : ''}`} style={overlayStyle} />
-          <output className={`selection-sum ${selectionState}`} style={selectionSumStyle}>{translate(feedback)}<small>{selectedCount}{translate(" 顆水果")}</small></output>
+          <output className={`selection-sum ${selectionState}`} style={selectionSumStyle} aria-live={isDragging || activeSelection === hint || Boolean(invalidRect) ? 'off' : undefined}>
+            <strong>{currentSum} <small>/ {TARGET_SUM}</small></strong>
+            <span>{feedback}</span>
+          </output>
         </> : null}
         {!keyboardStart && !isDragging ? <div className="keyboard-cursor" style={cursorStyle} aria-hidden="true" /> : null}
         <ParticleLayer effect={clearEffect} level={effectLevel} />

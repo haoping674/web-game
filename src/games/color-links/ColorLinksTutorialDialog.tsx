@@ -1,7 +1,10 @@
 import { translate, isEnglish } from '../../app/translate'
 import { useState } from 'react'
 import { OverlayDialog } from '../../components/OverlayDialog'
+import { findMatchesAtCell } from './board'
 import { COLOR_LINKS_CONFIG } from './config'
+import type { ColorLinksBoard, MatchGroup } from './types'
+import './color-links-practice.css'
 
 const steps = [
   {
@@ -11,7 +14,7 @@ const steps = [
   },
   {
     title: '連結兩個同色訊號',
-    description: '如果至少兩個方向的最近色塊顏色相同，空格便能把它們連起來並消除。',
+    description: '試著點按中間的空格。它會將左右兩個有相同符號的色塊連起來。',
     illustration: 'match',
   },
   {
@@ -21,11 +24,39 @@ const steps = [
   },
 ] as const
 
-type IllustrationKind = (typeof steps)[number]['illustration']
+type IllustrationKind = Exclude<(typeof steps)[number]['illustration'], 'match'>
 
 type ColorLinksTutorialDialogProps = {
   onComplete: () => void
   onSkip: () => void
+}
+
+const PRACTICE_BOARD: ColorLinksBoard = [
+  ['teal', null, 'teal'],
+  [null, 'coral', null],
+]
+
+function ColorLinksPractice() {
+  const [matches, setMatches] = useState<MatchGroup[]>([])
+  const linked = matches.length > 0
+
+  return (
+    <div className={`color-practice${linked ? ' is-linked' : ''}`}>
+      <div className="color-practice-board">
+        {[0, 2].map(column => {
+          const cleared = matches.some(match => match.tiles.some(tile => tile.row === 0 && tile.column === column))
+          return <span key={column} className={`color-practice-tile color-practice-teal${cleared ? ' is-cleared' : ''}`} style={{ gridColumn: column + 1 }} aria-hidden="true">{cleared ? '' : '≋'}</span>
+        })}
+        <button type="button" className="color-practice-origin" aria-label={translate('點空格練習連線')}
+          aria-disabled={linked}
+          onClick={() => { if (!linked) setMatches(findMatchesAtCell(PRACTICE_BOARD, { row: 0, column: 1 })) }}>
+          <span aria-hidden="true">{linked ? '✓' : '+'}</span>
+        </button>
+        <span className="color-practice-tile color-practice-coral" aria-hidden="true">●</span>
+      </div>
+      <p role="status" className="color-practice-status">{linked ? translate('連線成功！左右兩個色塊消除了。') : ''}</p>
+    </div>
+  )
 }
 
 function ColorLinksTutorialIllustration({ kind }: { kind: IllustrationKind }) {
@@ -41,21 +72,6 @@ function ColorLinksTutorialIllustration({ kind }: { kind: IllustrationKind }) {
         <rect className="color-tutorial-tile is-teal" x="190" y="58" width="38" height="38" rx="9" /><text x="209" y="84">≋</text>
         <rect className="color-tutorial-tile is-amber" x="131" y="108" width="38" height="38" rx="9" /><text x="150" y="134">◆</text>
         <text className="color-tutorial-caption" x="150" y="20">{translate("從空格向四方向讀取訊號")}</text>
-      </svg>
-    )
-  }
-
-  if (kind === 'match') {
-    return (
-      <svg viewBox="0 0 300 156" role="img" aria-label={translate("空格將兩個同色訊號連結起來的示意圖")}>
-        <path className="color-tutorial-signal" d="M65 78 H129 M171 78 H235" />
-        <path className="color-tutorial-signal is-muted" d="M150 100 V128" />
-        <rect className="color-tutorial-tile is-teal" x="43" y="56" width="44" height="44" rx="11" /><text x="65" y="84">≋</text>
-        <rect className="color-tutorial-empty" x="128" y="56" width="44" height="44" rx="11" />
-        <rect className="color-tutorial-tile is-teal" x="213" y="56" width="44" height="44" rx="11" /><text x="235" y="84">≋</text>
-        <rect className="color-tutorial-tile is-coral is-dim" x="128" y="112" width="44" height="30" rx="9" /><text x="150" y="134">●</text>
-        <path className="color-tutorial-check" d="M118 123 L129 134 L153 108" />
-        <text className="color-tutorial-caption" x="150" y="20">{translate("兩個最近同色訊號，即可連線")}</text>
       </svg>
     )
   }
@@ -83,7 +99,7 @@ export function ColorLinksTutorialDialog({ onComplete, onSkip }: ColorLinksTutor
     <OverlayDialog label={translate("Color Links 新手教學")} onClose={onSkip}>
       <p className="eyebrow color-tutorial-kicker">{translate("新手引導 ")}{step + 1} / {steps.length}</p>
       <div className="color-links-tutorial-illustration">
-        <ColorLinksTutorialIllustration kind={current.illustration} />
+        {current.illustration === 'match' ? <ColorLinksPractice /> : <ColorLinksTutorialIllustration kind={current.illustration} />}
       </div>
       <h2>{translate(current.title)}</h2>
       <p>{translate(current.description)}</p>

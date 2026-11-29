@@ -120,20 +120,24 @@ describe('Color Links board accessibility and effects', () => {
     expect(onSelect).toHaveBeenCalledWith({ row: 2, column: 0 })
   })
 
-  it('renders pointer-transparent lines and particles in each removed tile color', () => {
-    const { container } = render(<ColorLinksBoard board={board} effect={effect} />)
+  it('renders pointer-transparent lines and sparks in each removed tile color', () => {
+    const { container, rerender } = render(<ColorLinksBoard board={board} effect={effect} />)
     const layer = screen.getByTestId('color-effect-layer')
     expect(layer).toHaveStyle({ pointerEvents: 'none' })
     expect(container.querySelectorAll('.color-link-line')).toHaveLength(4)
-    expect(container.querySelectorAll('.color-particle-cluster')).toHaveLength(4)
+    expect(container.querySelectorAll('.color-clear-spark')).toHaveLength(4)
     const coralTarget = container.querySelector<HTMLElement>('.color-effect-target')
     expect(coralTarget?.style.getPropertyValue('--effect-color')).toBe('#df715f')
+    const firstSpark = container.querySelector('.color-clear-spark')
+    rerender(<ColorLinksBoard board={board} effect={{ ...effect, id: effect.id + 1 }} />)
+    expect(container.querySelector('.color-clear-spark')).not.toBe(firstSpark)
   })
 
-  it('removes particle clusters when reduced motion is requested', () => {
+  it('keeps target markers and removes PixelFX when reduced motion is requested', () => {
     const { container } = render(<ColorLinksBoard board={board} effect={effect} reducedMotion />)
     expect(screen.getByTestId('color-effect-layer')).toHaveClass('is-reduced')
-    expect(container.querySelector('.color-particle-cluster')).toBeNull()
+    expect(container.querySelector('.color-clear-spark')).toBeNull()
+    expect(container.querySelectorAll('.color-target-pulse')).toHaveLength(4)
   })
 
   it('uses a portrait visual grid and repositions effects on narrow portrait screens', () => {

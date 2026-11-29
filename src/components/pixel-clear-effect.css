@@ -1,0 +1,44 @@
+.pixel-clear-effect {
+  display: none;
+  position: absolute;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  pointer-events: none;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+  background-size: 100% 1500%;
+}
+
+.color-clear-spark {
+  inset: var(--target-y) auto auto var(--target-x);
+  inline-size: clamp(44px, 7vw, 68px);
+  background-image: url('./assets/signal-spark.png');
+  filter: drop-shadow(0 0 2px var(--effect-color));
+  --pixel-clear-duration: 360ms;
+}
+
+.orchard-clear-spark {
+  inset: 50% auto auto 50%;
+  inline-size: clamp(64px, 13vw, 86px);
+  background-image: url('./assets/harvest-spark.png');
+  --pixel-clear-duration: 300ms;
+}
+
+.tier-charged > .orchard-clear-spark,
+.tier-legendary > .orchard-clear-spark,
+.tier-orchard > .orchard-clear-spark {
+  inline-size: clamp(104px, 19vw, 138px);
+  --pixel-clear-duration: var(--burst-duration);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Both images contain 15 vertical frames, including the clear last frame. */
+  .pixel-clear-effect {
+    display: block;
+    animation: pixel-clear-frames var(--pixel-clear-duration) steps(14, end) both;
+  }
+}
+
+@keyframes pixel-clear-frames {
+  to { background-position: 0 100%; }
+}

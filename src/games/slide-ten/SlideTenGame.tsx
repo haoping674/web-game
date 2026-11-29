@@ -12,6 +12,7 @@ import { usePageVisibilityPause } from '../../hooks/usePageVisibilityPause'
 import { readAppStorage, recordGameResult, type GlobalSettings } from '../../shared/storage/appStorage'
 import { LeaderboardPanel } from '../../shared/leaderboard/LeaderboardPanel'
 import { createSlideState, screenDirection, slideReducer, type Direction } from './model'
+import collectBurstUrl from './assets/collect-burst.png'
 import './slide-ten.css'
 
 type Props = { globalSettings: GlobalSettings; onProgressChange: () => void; platformSettingsOpen: boolean }
@@ -40,6 +41,28 @@ function formatTime(ms: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
+function boardPosition(index: number, portrait: boolean) {
+  const row = Math.floor(index / BOARD_COLUMNS)
+  const column = index % BOARD_COLUMNS
+  return portrait
+    ? { x: (row + .5) / BOARD_ROWS * 100, y: (column + .5) / BOARD_COLUMNS * 100 }
+    : { x: (column + .5) / BOARD_COLUMNS * 100, y: (row + .5) / BOARD_ROWS * 100 }
+}
+
+function SlideMoveTrail({ from, to, portrait }: { from: number; to: number; portrait: boolean }) {
+  const start = boardPosition(from, portrait)
+  const end = boardPosition(to, portrait)
+  const direction = start.y === end.y
+    ? (end.x > start.x ? 'right' : 'left')
+    : (end.y > start.y ? 'down' : 'up')
+  return <span className="slide-move-trail" aria-hidden="true" data-direction={direction} style={{
+    left: `${Math.min(start.x, end.x)}%`,
+    top: `${Math.min(start.y, end.y)}%`,
+    width: `${Math.abs(end.x - start.x)}%`,
+    height: `${Math.abs(end.y - start.y)}%`,
+  }} />
+}
+
 export default function SlideTenGame({ globalSettings, onProgressChange, platformSettingsOpen }: Props) {
   const [game, dispatch] = useReducer(slideReducer, undefined, () => createSlideState())
   useGameActivity(game.status === 'playing' || game.status === 'paused')
@@ -58,7 +81,7 @@ export default function SlideTenGame({ globalSettings, onProgressChange, platfor
   const occupied = game.board.filter((value) => value !== null).length
   const arrivals = new Map(game.arrivals.map((arrival) => [arrival.index, arrival.value]))
   const warning = playing && game.untilWaveMs <= 1_000
-  const lastMove = game.lastMove && game.elapsedMs - game.lastMove.atMs < 400 ? game.lastMove : null
+  const lastMove = playing && game.lastMove && game.elapsedMs - game.lastMove.atMs < 520 ? game.lastMove : null
   const selectedFruit = selected !== null ? game.board[selected] : null
   const pause = useCallback(() => dispatch({ type: 'pause', now: Date.now() }), [])
   const resume = useCallback(() => dispatch({ type: 'resume', now: Date.now() }), [])
@@ -122,6 +145,7 @@ export default function SlideTenGame({ globalSettings, onProgressChange, platfor
 
   return (
     <div ref={containerRef} className="app-shell slide-ten-shell">
+      {!reducedMotion ? <link rel="preload" href={collectBurstUrl} as="image" media="(prefers-reduced-motion: no-preference)" /> : null}
       <section className={`game-card slide-ten-card${reducedMotion ? ' slide-reduced-motion' : ''}`}>
         {game.status === 'ready' ? (
           <div className="slide-start">
@@ -161,13 +185,14 @@ export default function SlideTenGame({ globalSettings, onProgressChange, platfor
             {game.status === 'paused' ? <div className="slide-paused-board" role="status"><span>Ⅱ</span><strong>{translate("果園休息中")}</strong><p>{translate("補入倒數已暫停。")}</p></div> : (
               <div className={`board-frame slide-board-frame${portrait ? ' is-portrait' : ''}`}>
                 <div className="slide-board" role="grid" aria-label={translate("滑滑湊十水果棋盤")} aria-rowcount={portrait ? BOARD_COLUMNS : BOARD_ROWS} aria-colcount={portrait ? BOARD_ROWS : BOARD_COLUMNS} style={{ '--slide-columns': portrait ? BOARD_ROWS : BOARD_COLUMNS, '--slide-rows': portrait ? BOARD_COLUMNS : BOARD_ROWS } as CSSProperties}>
+                  {lastMove ? <SlideMoveTrail key={game.moveId} from={lastMove.from} to={lastMove.to} portrait={portrait} /> : null}
                   {Array.from({ length: portrait ? BOARD_COLUMNS : BOARD_ROWS }, (_, visibleRow) => (
                     <div key={visibleRow} className="slide-board-row" role="row">
                       {Array.from({ length: portrait ? BOARD_ROWS : BOARD_COLUMNS }, (_, visibleCol) => {
                         const index = portrait ? visibleCol * BOARD_COLUMNS + visibleRow : visibleRow * BOARD_COLUMNS + visibleCol
                         const value = game.board[index]!
                         const incoming = warning && value === null ? arrivals.get(index) : undefined
-                        const matched = lastMove?.matched && lastMove.cleared.includes(index)
+                        const matched = value === null && incoming === undefined && lastMove?.matched && lastMove.cleared.includes(index)
                         return (
                           <div className="slide-gridcell" role="gridcell" key={index}>
                             <button type="button" className={`slide-cell${value === null ? ' is-empty' : ` fruit-cell fruit-theme-${(value - 1) % 9}`}${selected === index && value !== null ? ' is-selected' : ''}${incoming !== undefined ? ' is-arriving' : ''}${matched ? ' is-matched' : ''}${lastMove && !lastMove.matched && lastMove.to === index ? ' is-moved' : ''}`}
@@ -175,8 +200,9 @@ export default function SlideTenGame({ globalSettings, onProgressChange, platfor
                               aria-pressed={value !== null && selected === index} disabled={!playing || value === null} data-index={index} data-value={value ?? ''}
                               onPointerDown={(event) => pointerDown(event, index)} onPointerUp={pointerUp} onPointerCancel={() => { gesture.current = null }}
                               onClick={(event) => { if (event.detail === 0 && value !== null) setSelected(index) }}>
-                              {value !== null ? <><span className="fruit-leaf" aria-hidden="true" /><span className="fruit-value">{value}</span></> : incoming !== undefined ? <span>{incoming}</span> : matched ? <span>✦</span> : null}
+                              {value !== null ? <><span className="fruit-leaf" aria-hidden="true" /><span className="fruit-value">{value}</span></> : incoming !== undefined ? <span>{incoming}</span> : matched ? <span className="slide-clear-mark" aria-hidden="true">✦</span> : null}
                             </button>
+                            {matched && !reducedMotion ? <span key={game.moveId} className="slide-clear-burst" aria-hidden="true" /> : null}
                           </div>
                         )
                       })}

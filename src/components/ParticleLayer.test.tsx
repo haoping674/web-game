@@ -37,6 +37,20 @@ describe('ParticleLayer', () => {
     expect(container.querySelector('.fruit-particle-canvas')).not.toBeNull()
     expect(container.querySelector('.fruit-particle')).toBeNull()
     expect(container.querySelector('.particle-layer')?.getAttribute('data-active-bursts')).toBe('1')
+    expect(container.querySelectorAll('.tier-legendary .orchard-clear-spark')).toHaveLength(1)
+  })
+
+  it('renders one spark for a standard clear and retains only existing feedback in reduced modes', () => {
+    const standard: ComboClearEffect = { ...effect(1), tier: 'base', combo: 1 }
+    const { container, rerender } = render(<ParticleLayer effect={standard} level="full" />)
+    expect(container.querySelectorAll('.tier-base .orchard-clear-spark')).toHaveLength(1)
+    expect(container.querySelector('.score-pop')?.textContent).toBe('+2')
+    rerender(<ParticleLayer effect={standard} level="reduced" />)
+    expect(container.querySelector('.orchard-clear-spark')).toBeNull()
+    expect(container.querySelector('.harvest-core')).not.toBeNull()
+    rerender(<ParticleLayer effect={standard} level="minimal" />)
+    expect(container.querySelector('.orchard-clear-spark')).toBeNull()
+    expect(container.querySelector('.score-pop')?.textContent).toBe('+2')
   })
 
   it('clears its visible burst immediately when effects are disabled or reset', () => {

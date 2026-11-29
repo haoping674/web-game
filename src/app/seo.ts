@@ -24,6 +24,7 @@ const CHINESE_GAME_SUBTITLES: Record<GameId, string> = {
 const ENGLISH_GAME_SUBTITLES: Record<keyof typeof ENGLISH_GAMES, string> = {
   lengthSense: 'Length Estimation Game',
   secondSense: 'Timing Challenge',
+  shapeSense: 'Freehand Shape Drawing Game',
   fruitSum: 'Make 10 Number Puzzle',
   colorLinks: 'Timed Color Matching Puzzle',
   slideTen: 'Sliding Number Puzzle',
@@ -48,7 +49,7 @@ export function pageMetadata(pathname: string, base = '/') {
     locale,
     siteName,
     title: [...titleParts, siteName].join(isEnglish ? ' | ' : '｜'),
-    description: locale === 'en' ? english?.description ?? 'Play five free browser games on your phone or desktop. Test your timing and visual estimation, or try number and color puzzles. No download needed.' : game?.description ?? SITE_DESCRIPTION,
+    description: locale === 'en' ? english?.description ?? 'Play free browser games on your phone or desktop. Test your timing and visual estimation, draw shapes freehand, or try number and color puzzles. No download needed.' : game?.description ?? SITE_DESCRIPTION,
     url: `${SITE_ORIGIN}${path}`,
     game,
   }

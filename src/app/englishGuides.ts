@@ -2,6 +2,13 @@ import type { GameGuide } from './gameGuides.ts'
 import type { ENGLISH_GAME_IDS } from './locale.ts'
 
 export const ENGLISH_GUIDES: Record<(typeof ENGLISH_GAME_IDS)[number], GameGuide> = {
+  shapeSense: {
+    goal: 'Draw a circle, an equilateral triangle, a square, or a regular pentagon as accurately as you can.',
+    controls: 'Choose a shape, then draw its outline in one stroke with your mouse or finger. Release to see your score. Select Draw again to clear the board, or start a new stroke directly.',
+    rules: 'Trace the outline once and finish near where you started. You will need to try again if the stroke is too small, incomplete, or goes outside the drawing area.',
+    scoring: 'The maximum score is 100. Your score reflects how closely your stroke matches the reference, how well it closes, and whether you went around once. This device saves a separate personal best for each shape.',
+    tip: 'The dashed reference is fitted to your stroke. For shapes with corners, compare each corner and edge with the dashed outline to see where you drifted.',
+  },
   lengthSense: {
     goal: 'Estimate a target length by adjusting a line, then confirm to see how close you were.',
     controls: 'Choose 1, 3 or 5 cm, or a random target. Drag the handle below the line, or focus the slider and use the arrow keys to fine-tune it. Confirm when ready. Escape cancels the attempt.',

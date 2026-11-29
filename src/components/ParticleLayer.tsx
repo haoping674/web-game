@@ -3,6 +3,7 @@ import type { ComboClearEffect, EffectLevel } from '../game/comboEffects'
 import { getExplosionTierConfig } from '../game/explosion'
 import { createFruitParticles, PARTICLE_BUDGET, type ParticleInstance } from '../game/fruitParticles'
 import { getDeviceEffectScale, MAX_ACTIVE_BURSTS } from '../game/effectPerformance'
+import './pixel-clear-effect.css'
 
 type ParticleLayerProps = { effect: ComboClearEffect | null; level: EffectLevel }
 type ActiveBurst = { id: number; centerX: number; centerY: number; points: number; tier: ComboClearEffect['tier']; durationMs: number; burstScale: number; startedAt: number }
@@ -180,8 +181,8 @@ export function ParticleLayer({ effect, level }: ParticleLayerProps) {
       const config = getExplosionTierConfig(burst.tier)
       const style = { left: `${burst.centerX}px`, top: `${burst.centerY}px`, '--burst-scale': burst.burstScale, '--burst-duration': `${burst.durationMs}ms` } as CSSProperties
       return <div className={`combo-burst tier-${burst.tier}`} style={style} key={burst.id}>
-        {level !== 'minimal' ? <span className="harvest-core" /> : null}
-        {level !== 'minimal' ? <span className="combo-ring" /> : null}
+        {level === 'full' ? <span className="pixel-clear-effect orchard-clear-spark" /> : null}
+        {level === 'reduced' ? <><span className="harvest-core" /><span className="combo-ring" /></> : null}
         {level === 'full' && config.hasSecondRing ? <span className="combo-ring combo-ring-secondary" /> : null}
         <b className="score-pop">+{burst.points}</b>
         {level === 'full' && config.hasFramePulse ? <span className="board-burst" /> : null}

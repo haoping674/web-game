@@ -5,7 +5,7 @@ import { ENGLISH_GAMES, ENGLISH_GAME_IDS, SITE_NAMES } from './locale'
 import { toAppUrl } from './router'
 import './home.css'
 
-const CATEGORIES = { lengthSense: 'Trust your senses', secondSense: 'Trust your senses', fruitSum: 'Brain teasers', colorLinks: 'Brain teasers', slideTen: 'Brain teasers' } as const
+const CATEGORIES = { lengthSense: 'Trust your senses', secondSense: 'Trust your senses', shapeSense: 'Trust your senses', fruitSum: 'Brain teasers', colorLinks: 'Brain teasers', slideTen: 'Brain teasers' } as const
 const FILTERS = ['All games', 'Trust your senses', 'Brain teasers'] as const
 
 export function EnglishHomePage({ data, onNavigate, onSettings }: {
@@ -21,7 +21,7 @@ export function EnglishHomePage({ data, onNavigate, onSettings }: {
     <section className="home-hero">
       <div className="home-hero-copy">
         <h1>Take a little break.<br /><em>Play something good.</em></h1>
-        <p className="home-intro">Test your senses or enjoy a brain teaser. Five free browser games for your phone or desktop, with no download or account required.</p>
+        <p className="home-intro">Test your senses or enjoy a brain teaser. Play free on your phone or desktop, with no download or account required.</p>
         <div className="home-hero-actions"><button className="home-play-button" onClick={() => onNavigate('/games/fruit-sum')}>Play Orchard Ten <span aria-hidden="true">↗</span></button><a href="#game-library">Browse games ↓</a></div>
         <p className="home-hero-note">Your progress is saved on this device.</p>
       </div>

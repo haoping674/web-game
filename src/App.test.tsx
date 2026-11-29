@@ -280,16 +280,29 @@ describe('English senses and brain teaser games', () => {
       expect(window.location.pathname).toBe('/en')
     } finally { clock.mockRestore() }
   })
-  it('filters all five games by the two English categories', () => {
+  it('filters all six games by the two English categories', () => {
     window.history.replaceState(null, '', '/en')
     render(<App />)
-    expect(screen.getAllByRole('link', { name: /^Play / })).toHaveLength(5)
+    expect(screen.getAllByRole('link', { name: /^Play / })).toHaveLength(6)
     fireEvent.click(screen.getByRole('button', { name: 'Trust your senses' }))
-    expect(screen.getAllByRole('link', { name: /^Play / })).toHaveLength(2)
+    expect(screen.getAllByRole('link', { name: /^Play / })).toHaveLength(3)
     expect(screen.getByRole('link', { name: 'Play Length Sense' })).toHaveAttribute('href', '/en/games/length-sense')
+    expect(screen.getByRole('link', { name: 'Play Shape Sense' })).toHaveAttribute('href', '/en/games/shape-sense')
     fireEvent.click(screen.getByRole('button', { name: 'Brain teasers' }))
     expect(screen.getAllByRole('link', { name: /^Play / })).toHaveLength(3)
     expect(screen.getByRole('link', { name: 'Play Slide Ten' })).toHaveAttribute('href', '/en/games/slide-ten')
+  })
+
+  it('opens Shape Sense with English controls and a guide', async () => {
+    window.history.replaceState(null, '', '/en/games/shape-sense')
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Shape Sense', level: 1 })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Equilateral triangle' }))
+    expect(screen.getByRole('button', { name: 'Equilateral triangle' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('heading', { name: 'Equilateral triangle personal best' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Drawing area')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Shape Sense play guide' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '繁體中文' })).toHaveAttribute('href', '/games/shape-sense')
   })
 
   it('confirms an English Length Sense attempt and saves the shared record', async () => {
@@ -311,6 +324,9 @@ describe('English senses and brain teaser games', () => {
     expect(screen.getByRole('dialog', { name: 'Color Links tutorial' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(screen.getByRole('heading', { name: 'Connect two matching signals' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Link the matching tiles' }))
+    expect(screen.getByRole('status')).toHaveTextContent('Linked! The tiles on both sides cleared.')
+    expect(screen.queryByRole('button', { name: 'Pause game' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Skip and play' }))
     expect(screen.getByRole('grid', { name: 'Color Links board' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Pause game' }))

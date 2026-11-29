@@ -2,7 +2,9 @@ import { translate, isEnglish } from '../../app/translate'
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { BoardCountdown } from '../../components/BoardCountdown'
 import { getCountdownPhase } from '../../components/countdown'
+import signalSparkUrl from '../../components/assets/signal-spark.png'
 import type { CellPosition, ColorId, ColorLinksBoard, MatchGroup } from './types'
+import '../../components/pixel-clear-effect.css'
 
 export const COLOR_META = {
   coral: { label: '珊瑚', symbol: '●', value: '#df715f' },
@@ -100,14 +102,9 @@ function EffectLayer({ effect, rows, columns, portrait, reducedMotion }: {
           return (
             <span key={`${match.color}-${tile.direction}`} className="color-effect-target" style={style}>
               <i className="color-link-line" />
-              <i className="color-target-pulse" />
-              {reducedMotion ? null : (
-                <span className="color-particle-cluster">
-                  {Array.from({ length: 4 }, (_, index) => (
-                    <b key={index} style={{ '--particle-index': index } as CSSProperties} />
-                  ))}
-                </span>
-              )}
+              {reducedMotion
+                ? <i className="color-target-pulse" />
+                : <i className="pixel-clear-effect color-clear-spark" />}
             </span>
           )
         })
@@ -166,6 +163,7 @@ export function ColorLinksBoard({
       data-layout={portrait ? 'portrait' : 'landscape'}
       style={{ '--color-columns': columns, '--color-rows': rows } as CSSProperties}
     >
+      {!reducedMotion ? <link rel="preload" href={signalSparkUrl} as="image" media="(prefers-reduced-motion: no-preference)" /> : null}
       {countdownSeconds !== undefined && countdownPhase !== undefined ? <BoardCountdown seconds={countdownSeconds} phase={countdownPhase} animated={!reducedMotion} /> : null}
       <div
         className={`color-links-board${portrait ? ' is-portrait' : ''}`}
@@ -226,6 +224,7 @@ export function ColorLinksBoard({
       </div>
       {effect ? (
         <EffectLayer
+          key={effect.id}
           effect={effect}
           rows={rows}
           columns={columns}

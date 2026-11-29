@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
+import { translate } from '../../app/translate'
 import { useGameActivity } from '../../hooks/useGameActivity'
 import { recordShapeResult, type GameProgress } from '../../shared/storage/appStorage'
 import { distance, scoreShape, SHAPES, type ShapeId, type ShapeResult, type Point } from './model'
@@ -8,6 +9,8 @@ import './shape-sense.css'
 const WIDTH = 720
 const HEIGHT = 540
 const MAX_POINTS = 4096
+const STROKE_COLOR = '#52664f'
+const REFERENCE_COLOR = '#a54e2e'
 
 type Stroke = { pointerId: number; bounds: DOMRect; points: Point[] }
 type Round =
@@ -24,7 +27,7 @@ function pointOnBoard(event: { clientX: number; clientY: number }, bounds: DOMRe
 function drawSegment(canvas: HTMLCanvasElement, from: Point, to: Point) {
   const context = canvas.getContext('2d')
   if (!context) return
-  context.strokeStyle = '#52664f'
+  context.strokeStyle = STROKE_COLOR
   context.lineCap = 'round'
   context.lineJoin = 'round'
   context.lineWidth = 5
@@ -129,9 +132,9 @@ export default function ShapeSenseGame({ progress, onProgressChange, platformSet
     const context = event.currentTarget.getContext('2d')
     if (context) {
       context.save()
-      context.strokeStyle = '#a54e2e'
+      context.strokeStyle = REFERENCE_COLOR
       context.lineWidth = 3
-      context.setLineDash([10, 8])
+      context.setLineDash([12, 8])
       context.beginPath()
       if (Array.isArray(result.reference)) {
         const [first, ...rest] = result.reference
@@ -160,16 +163,17 @@ export default function ShapeSenseGame({ progress, onProgressChange, platformSet
   }
 
   const outcome = round.phase === 'result' ? round : null
+  const shapeLabel = translate(SHAPES.find(({ id }) => id === shape)!.label)
 
   return (
     <section className="second-sense shape-sense" aria-labelledby="shape-title">
       <header className="sense-heading">
         <div>
-          <h1 id="shape-title">畫圖形挑戰</h1>
-          <p className="shape-intro" id="shape-instructions">選一種圖形，用滑鼠或手指一筆畫完，放開就評分。</p>
+          <h1 id="shape-title">{translate('畫圖形挑戰')}</h1>
+          <p className="shape-intro" id="shape-instructions">{translate('選一種圖形，用滑鼠或手指一筆畫完，放開就評分。')}</p>
         </div>
       </header>
-      <div className="sense-targets shape-options" role="group" aria-label="選擇圖形">
+      <div className="sense-targets shape-options" role="group" aria-label={translate('選擇圖形')}>
         {SHAPES.map(({ id, label, symbol }) => (
           <button key={id} type="button" aria-pressed={shape === id}
             disabled={round.phase === 'drawing' || platformSettingsOpen}
@@ -178,7 +182,7 @@ export default function ShapeSenseGame({ progress, onProgressChange, platformSet
               setShape(id)
               reset()
             }}>
-            <span aria-hidden="true">{symbol}</span>{label}
+            <span aria-hidden="true">{symbol}</span>{translate(label)}
           </button>
         ))}
       </div>
@@ -186,36 +190,39 @@ export default function ShapeSenseGame({ progress, onProgressChange, platformSet
         <div className="sense-play shape-play">
           <div className="shape-stage">
             <canvas ref={board} className="shape-board" width={WIDTH} height={HEIGHT}
-              aria-label="畫圖區" aria-describedby="shape-instructions"
+              aria-label={translate('畫圖區')} aria-describedby="shape-instructions"
               onPointerDown={start} onPointerMove={append} onPointerUp={finish}
               onPointerCancel={(event) => { if (event.pointerId === stroke.current?.pointerId) cancelDrawing() }}
               onLostPointerCapture={(event) => { if (event.pointerId === stroke.current?.pointerId) cancelDrawing() }}>
-              此瀏覽器無法顯示畫圖區。
+              {translate('此瀏覽器無法顯示畫圖區。')}
             </canvas>
           </div>
           <div className="sense-result shape-result">
             <div role="status">
               {outcome ? (
-                <>
-                  <p className="shape-score">
-                    本次得分{' '}
-                    <span className="shape-score-value"><strong>{outcome.result.score.toFixed(2)}</strong> / 100</span>
-                    {outcome.newBest ? '・新紀錄' : ''}
-                  </p>
-                  <p className="shape-note">實線是你的筆跡，虛線是參考圖形。</p>
-                </>
+                <p className="shape-score">
+                  <span className="shape-note">{translate('本次得分')}</span>
+                  <span className="shape-score-value"><strong>{outcome.result.score.toFixed(2)}</strong> / 100</span>
+                  {outcome.newBest ? <span className="shape-new-best">{translate('新紀錄')}</span> : null}
+                </p>
               ) : (
-                <p className="shape-note">{round.phase === 'incomplete' ? '請沿著圖形的外框畫一整圈，並讓終點靠近起點。'
-                  : round.phase === 'cancelled' ? '這筆已取消，請在畫圖區內再畫一次。' : '讓終點回到起點。'}</p>
+                <p className="shape-note">{translate(round.phase === 'incomplete' ? '請沿著圖形的外框畫一整圈，並讓終點靠近起點。'
+                  : round.phase === 'cancelled' ? '這筆已取消，請在畫圖區內再畫一次。' : '讓終點回到起點。')}</p>
               )}
             </div>
             <button type="button" className="shape-reset" onClick={reset}
-              disabled={round.phase === 'ready' || round.phase === 'drawing' || platformSettingsOpen}>重畫</button>
+              disabled={round.phase === 'ready' || round.phase === 'drawing' || platformSettingsOpen}>{translate('重畫')}</button>
+            {outcome ? (
+              <ul className="shape-legend">
+                <li><span className="shape-legend-stroke" aria-hidden="true" />{translate('你的筆跡（實線）')}</li>
+                <li><span className="shape-legend-reference" aria-hidden="true" />{translate('參考圖形（虛線）')}</li>
+              </ul>
+            ) : null}
           </div>
         </div>
         <aside className="sense-sidebar">
           <div className="sense-record">
-            <h2>{SHAPES.find(({ id }) => id === shape)?.label}最高分</h2>
+            <h2>{translate('{shape}最高分').replace('{shape}', shapeLabel)}</h2>
             <strong className="sense-best-number">{best?.toFixed(2) ?? '—'}<small>/ 100</small></strong>
           </div>
         </aside>

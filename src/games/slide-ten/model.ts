@@ -152,7 +152,7 @@ export function slideReducer(state: SlideState, action: SlideAction): SlideState
   if (action.type === 'resume') return state.status === 'paused' ? { ...state, status: 'playing', lastTickAt: action.now } : state
   if (state.status !== 'playing') return state
   const next = advance(state, action.now)
-  if (action.type === 'pause') return next.status === 'playing' ? { ...next, status: 'paused' } : next
+  if (action.type === 'pause') return next.status === 'playing' ? { ...next, status: 'paused', lastMove: null } : next
   if (action.type !== 'slide' || next.status !== 'playing') return next
   const move = slideFruit(next.board, action.from, action.direction)
   if (!move.moved) return next
