@@ -3,13 +3,17 @@
 /* Keep board dimensions steady while mobile browser toolbars expand or retract. */
 :root { --game-board-viewport-height:100vh; }
 .color-links-board { position: relative; }
-.color-opening-links { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
-.color-opening-links i { position: absolute; min-width: 2px; min-height: 2px; border-radius: 99px; background: #216546; box-shadow: 0 0 0 1px var(--paper); }
+.color-guide-lines { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.color-guide-lines i { position: absolute; min-width: 2px; min-height: 2px; border-radius: 99px; background: #216546; box-shadow: 0 0 0 1px var(--paper); }
+.color-invalid-links i { background: #a6533d; }
 .color-cell.is-color-empty.is-opening-cell { z-index: 2; border: 2px solid #216546; color: #174b34; background: #e2efd7; }
 .color-cell.is-color-tile.is-opening-match { z-index: 2; outline: 2px solid #216546; outline-offset: -1px; }
+.color-cell.is-color-empty.is-invalid-link { z-index: 2; border: 2px solid #a6533d; color: #823a27; background: #f5dfd3; }
+.color-cell.is-color-tile.is-invalid-target { z-index: 2; outline: 2px dashed #823a27; outline-offset: -1px; }
 @media (forced-colors: active) {
-  .color-opening-links i { background: CanvasText; forced-color-adjust: none; }
+  .color-guide-lines i { background: CanvasText; forced-color-adjust: none; }
   .color-cell.is-color-empty.is-opening-cell, .color-cell.is-color-tile.is-opening-match { outline: 2px solid Highlight; }
+  .color-cell.is-color-empty.is-invalid-link, .color-cell.is-color-tile.is-invalid-target { outline: 2px dashed CanvasText; }
 }
 @supports (height:100svh) {
   :root { --game-board-viewport-height:100svh; }

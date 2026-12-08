@@ -10,6 +10,7 @@ import { Timer } from '../../components/Timer'
 import { getCountdownPhase } from '../../components/countdown'
 import { useGamePauseShortcut } from '../../hooks/useGamePauseShortcut'
 import { usePageVisibilityPause } from '../../hooks/usePageVisibilityPause'
+import { usePuzzleAutoHint } from '../../hooks/usePuzzleAutoHint'
 import {
   markGameTutorialSeen,
   readAppStorage,
@@ -19,7 +20,9 @@ import {
 import { ColorLinksAudio } from './audio'
 import {
   findAllValidMoves,
+  findBlockedLink,
   findMatchesAtCell,
+  findNearestTiles,
   generateBoard,
   reshuffleRemainingTiles,
 } from './board'
@@ -29,7 +32,7 @@ import {
   colorLinksReducer,
   createColorLinksState,
 } from './gameReducer'
-import { ColorLinksBoard, type ColorLinksEffect } from './ColorLinksBoard'
+import { COLOR_META, ColorLinksBoard, type ColorLinksEffect, type ColorLinkTrace } from './ColorLinksBoard'
 import { ColorLinksTutorialDialog } from './ColorLinksTutorialDialog'
 import type { CellPosition, MatchGroup } from './types'
 import { LeaderboardPanel } from '../../shared/leaderboard/LeaderboardPanel'
@@ -41,6 +44,7 @@ type ColorLinksGameProps = {
 }
 
 const OPENING_INSTRUCTION = '先點標示的空格，連結線上的同色塊。'
+const INVALID_TRACE_DURATION_MS = 1_000
 
 function totalDirections(matches: readonly MatchGroup[]): number {
   return matches.reduce((total, match) => total + match.tiles.length, 0)
@@ -77,7 +81,7 @@ export default function ColorLinksGame({
   const [game, dispatch] = useReducer(colorLinksReducer, undefined, () => createColorLinksState())
   const [feedback, setFeedback] = useState(translate('點擊空格，連結兩個以上同色訊號。'))
   const [effect, setEffect] = useState<ColorLinksEffect | null>(null)
-  const [invalidCell, setInvalidCell] = useState<CellPosition | null>(null)
+  const [invalidTrace, setInvalidTrace] = useState<ColorLinkTrace | null>(null)
   const [bestTimeSeconds, setBestTimeSeconds] = useState(() => readAppStorage().games.colorLinks.bestTimeSeconds)
   const [roundResult, setRoundResult] = useState<ArcadeShareResult | null>(null)
   const [tutorialOpen, setTutorialOpen] = useState(false)
@@ -101,8 +105,9 @@ export default function ColorLinksGame({
     [game.board],
   )
   const playing = game.status === 'playing'
-  const openingCell = playing && game.successfulMoves === 0 ? validMoves[0] : undefined
-  const openingMove = openingCell ? { origin: openingCell, matches: findMatchesAtCell(game.board, openingCell) } : null
+  const { autoHint, resetAutoHint } = usePuzzleAutoHint(playing, game.successfulMoves)
+  const suggestedCell = playing && (game.successfulMoves === 0 || autoHint) ? validMoves[0] : undefined
+  const suggestedMove = suggestedCell ? { origin: suggestedCell, matches: findMatchesAtCell(game.board, suggestedCell) } : null
   const paused = game.status === 'paused'
   useGameActivity(playing || paused)
   const timeRemaining = remainingSeconds(game.elapsedSeconds)
@@ -178,11 +183,12 @@ export default function ColorLinksGame({
     effectTimer.current = null
     invalidTimer.current = null
     setEffect(null)
-    setInvalidCell(null)
+    setInvalidTrace(null)
   }
 
   const beginGame = () => {
     clearTransientFeedback()
+    resetAutoHint()
     recorded.current = false
     setRoundResult(null)
     setFeedback(translate(OPENING_INSTRUCTION))
@@ -206,6 +212,7 @@ export default function ColorLinksGame({
 
   const restartGame = () => {
     clearTransientFeedback()
+    resetAutoHint()
     recorded.current = false
     setRoundResult(null)
     setFeedback(translate(OPENING_INSTRUCTION))
@@ -226,13 +233,21 @@ export default function ColorLinksGame({
     if (matches.length === 0) {
       getAudio().playInvalid(globalSettings.soundEnabled, 0.45)
       setEffect(null)
-      setInvalidCell(position)
-      setFeedback(translate(`沒有形成連結，扣 ${COLOR_LINKS_CONFIG.invalidPenaltySeconds} 秒。`))
+      const targets = Object.values(findNearestTiles(game.board, position))
+      const blocked = findBlockedLink(game.board, targets)
+      const reason = blocked
+        ? translate('先遇到 {blocker} 色塊，後方的 {hidden} 色塊不算。')
+          .replace('{blocker}', translate(COLOR_META[blocked.blocker.color].label))
+          .replace('{hidden}', translate(COLOR_META[blocked.hidden.color].label))
+        : translate('每個方向只看最近的色塊，這格沒有同色配對。')
+      const penalty = translate('扣 {seconds} 秒。').replace('{seconds}', String(COLOR_LINKS_CONFIG.invalidPenaltySeconds))
+      setInvalidTrace({ origin: position, targets })
+      setFeedback(`${reason} ${penalty}`)
       if (invalidTimer.current !== null) window.clearTimeout(invalidTimer.current)
       invalidTimer.current = window.setTimeout(() => {
         invalidTimer.current = null
-        setInvalidCell(null)
-      }, 280)
+        setInvalidTrace(null)
+      }, INVALID_TRACE_DURATION_MS)
       dispatch({ type: 'select', position, now })
       return
     }
@@ -246,7 +261,9 @@ export default function ColorLinksGame({
         setEffect(null)
       }, reducedMotion ? 180 : COLOR_LINKS_CONFIG.effectDurationMs)
     }
-    setInvalidCell(null)
+    if (invalidTimer.current !== null) window.clearTimeout(invalidTimer.current)
+    invalidTimer.current = null
+    setInvalidTrace(null)
     getAudio().playMatch(
       globalSettings.soundEnabled,
       0.45,
@@ -321,8 +338,8 @@ export default function ColorLinksGame({
         <ColorLinksBoard
           board={game.board}
           disabled={!playing}
-          invalidCell={invalidCell}
-          openingMove={openingMove}
+          invalidTrace={playing ? invalidTrace : null}
+          suggestedMove={suggestedMove}
           countdownSeconds={timeRemaining}
           effect={playing ? effect : null}
           reducedMotion={reducedMotion}
@@ -331,7 +348,7 @@ export default function ColorLinksGame({
       )}
       <div className="color-board-meta">
         <p className="color-feedback" role="status" aria-live="polite">{translate(feedback)}</p>
-        <span>{validMoves.length}{translate(" 個可行空格")}</span>
+        <span>{autoHint && suggestedMove && !invalidTrace ? translate('試試標示的空格') : <>{validMoves.length}{translate(' 個可行空格')}</>}</span>
       </div>
       <p className="shortcut-tip">{translate("空格可用 Tab 聚焦，按 Enter 或空白鍵連結；Esc 暫停。")}</p>
 

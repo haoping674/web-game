@@ -3,6 +3,8 @@ import { BOARD_COLUMNS, BOARD_ROWS, BOARD_SIZE, TARGET_SUM } from '../../game/co
 export type Direction = 'up' | 'down' | 'left' | 'right'
 export type SlideBoard = (number | null)[]
 export type Arrival = { index: number; value: number }
+export type SlideFailure = { kind: 'total'; values: number[]; total: number } | { kind: 'no-fruit' }
+type SlideHintMove = { from: number; to: number; direction: Direction }
 export type SlideState = {
   status: 'ready' | 'playing' | 'paused' | 'ended'
   board: SlideBoard
@@ -17,9 +19,10 @@ export type SlideState = {
   removedFruits: number
   moveId: number
   lastMove: { from: number; to: number; matched: boolean; cleared: number[]; points: number; atMs: number } | null
+  lastFailure: SlideFailure | null
 }
 export const INITIAL_FRUITS = 84
-const OPENING_PAIR = { from: 1, to: 4, direction: 'right' } as const
+const OPENING_PAIR = { from: 1, to: 4 } as const
 const DIRECTIONS: readonly Direction[] = ['up', 'down', 'left', 'right']
 
 function randomSource(seed: number) {
@@ -62,7 +65,7 @@ export function createSlideState(seed = 1): SlideState {
   return {
     status: 'ready', board, ...planned, untilWaveMs: waveSettings(0).intervalMs,
     elapsedMs: 0, lastTickAt: 0, score: 0,
-    pairs: 0, removedFruits: 0, moveId: 0, lastMove: null,
+    pairs: 0, removedFruits: 0, moveId: 0, lastMove: null, lastFailure: null,
   }
 }
 
@@ -74,12 +77,13 @@ export function screenDirection(direction: Direction, portrait: boolean): Direct
 export function slideFruit(board: SlideBoard, from: number, direction: Direction) {
   const value = board[from]
   const cleared: number[] = []
-  if (value === null || value === undefined) return { board, to: from, matched: false, moved: false, cleared }
+  if (value === null || value === undefined) return { board, to: from, matched: false, moved: false, cleared, failure: null }
   const [dr, dc] = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] }[direction]!
   let row = Math.floor(from / BOARD_COLUMNS)
   let col = from % BOARD_COLUMNS
   let to = from
   let matched = false
+  let failure: SlideFailure | null = { kind: 'no-fruit' }
   while (true) {
     row += dr!; col += dc!
     if (row < 0 || row >= BOARD_ROWS || col < 0 || col >= BOARD_COLUMNS) break
@@ -87,6 +91,7 @@ export function slideFruit(board: SlideBoard, from: number, direction: Direction
     if (board[next] !== null) {
       let total = value
       const group = [from]
+      const values = [value]
       let scanRow = row
       let scanCol = col
       // Read fruits in order along the travel direction, ignoring empty cells.
@@ -96,6 +101,7 @@ export function slideFruit(board: SlideBoard, from: number, direction: Direction
         if (fruit !== null && fruit !== undefined) {
           total += fruit
           group.push(index)
+          values.push(fruit)
           if (total >= TARGET_SUM) {
             if (total === TARGET_SUM) { to = next; matched = true; cleared.push(...group) }
             break
@@ -103,29 +109,37 @@ export function slideFruit(board: SlideBoard, from: number, direction: Direction
         }
         scanRow += dr!; scanCol += dc!
       }
+      failure = matched ? null : { kind: 'total', values, total }
       break
     }
     to = next
   }
-  if (to === from) return { board, to, matched: false, moved: false, cleared }
+  if (to === from) return { board, to, matched: false, moved: false, cleared, failure }
   const updated = [...board]
   updated[from] = null
   updated[to] = matched ? null : value
   for (const index of cleared) updated[index] = null
-  return { board: updated, to, matched, moved: true, cleared }
+  return { board: updated, to, matched, moved: true, cleared, failure }
 }
 
-export function findSlideOpeningMove(board: SlideBoard) {
-  const opening = slideFruit(board, OPENING_PAIR.from, OPENING_PAIR.direction)
-  if (opening.matched) return { from: OPENING_PAIR.from, to: opening.to, direction: OPENING_PAIR.direction }
+export function findSlideHintMove(board: SlideBoard): SlideHintMove | null {
+  let fallback: SlideHintMove | null = null
+  let pair: SlideHintMove | null = null
   for (const [from, value] of board.entries()) {
     if (value === null) continue
     for (const direction of DIRECTIONS) {
       const move = slideFruit(board, from, direction)
-      if (move.matched) return { from, to: move.to, direction }
+      if (!move.matched) continue
+      const suggestion = { from, to: move.to, direction }
+      if (move.cleared.length === 2) {
+        const adjacent = direction === 'left' || direction === 'right' ? 1 : BOARD_COLUMNS
+        if (Math.abs(from - move.to) === adjacent) return suggestion
+        pair ??= suggestion
+      }
+      fallback ??= suggestion
     }
   }
-  return null
+  return pair ?? fallback
 }
 
 function advance(state: SlideState, now: number): SlideState {
@@ -170,7 +184,7 @@ export function slideReducer(state: SlideState, action: SlideAction): SlideState
   if (action.type === 'pause') return next.status === 'playing' ? { ...next, status: 'paused', lastMove: null } : next
   if (action.type !== 'slide' || next.status !== 'playing') return next
   const move = slideFruit(next.board, action.from, action.direction)
-  if (!move.moved) return next
+  if (!move.moved) return move.failure ? { ...next, lastFailure: move.failure } : next
   const points = move.cleared.length
   return {
     ...next, board: move.board, score: next.score + points,
@@ -178,5 +192,6 @@ export function slideReducer(state: SlideState, action: SlideAction): SlideState
     removedFruits: next.removedFruits + move.cleared.length,
     moveId: next.moveId + 1,
     lastMove: { from: action.from, to: move.to, matched: move.matched, cleared: move.cleared, points, atMs: next.elapsedMs },
+    lastFailure: move.failure,
   }
 }

@@ -78,11 +78,11 @@
   inset: auto auto 0 50%;
   transform: translateX(-50%) rotate(135deg);
 }
-.slide-cell.is-opening-fruit { outline: 2px solid #216546; outline-offset: -1px; }
-.slide-move-trail.is-opening-trail { animation: none; color: #216546; filter: drop-shadow(0 0 1px #fffdf6); }
+.slide-cell.is-hint-fruit { outline: 2px solid #216546; outline-offset: -1px; }
+.slide-move-trail.is-hint-trail { animation: none; color: #216546; filter: drop-shadow(0 0 1px #fffdf6); }
 .slide-clear-burst { display: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .slide-move-trail:not(.is-opening-trail) { animation: slide-trail-fade 460ms ease-out both; }
+  .slide-move-trail:not(.is-hint-trail) { animation: slide-trail-fade 460ms ease-out both; }
   /* The sprite sheet contains 15 square frames in a single column. */
   .slide-clear-burst {
     display: block;

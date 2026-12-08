@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BOARD_COLUMNS, BOARD_SIZE } from '../../game/constants'
-import { INITIAL_FRUITS, waveSettings, createSlideState, findSlideOpeningMove, screenDirection, slideFruit, slideReducer, type SlideBoard, type SlideState } from './model'
+import { INITIAL_FRUITS, waveSettings, createSlideState, findSlideHintMove, screenDirection, slideFruit, slideReducer, type SlideBoard, type SlideState } from './model'
 
 function emptyBoard(): SlideBoard { return Array(BOARD_SIZE).fill(null) }
 function playing(board: SlideBoard): SlideState { return { ...createSlideState(), board, status: 'playing', lastTickAt: 1000 } }
@@ -36,8 +36,26 @@ describe('Slide Ten movement', () => {
     const from = BOARD_COLUMNS * 2
     board[from] = 5
     board[from + BOARD_COLUMNS] = 5
-    expect(findSlideOpeningMove(board)).toEqual({ from, to: from + BOARD_COLUMNS, direction: 'down' })
-    expect(findSlideOpeningMove(emptyBoard())).toBeNull()
+    expect(findSlideHintMove(board)).toEqual({ from, to: from + BOARD_COLUMNS, direction: 'down' })
+    expect(findSlideHintMove(emptyBoard())).toBeNull()
+  })
+
+  it('suggests varied successful opening moves on different boards', () => {
+    const suggestions = new Set<string>()
+    for (let seed = 0; seed < 20; seed += 1) {
+      const { board } = createSlideState(seed)
+      const hint = findSlideHintMove(board)!
+      expect(slideFruit(board, hint.from, hint.direction).matched).toBe(true)
+      suggestions.add(`${hint.from}:${hint.direction}`)
+    }
+    expect(suggestions.size).toBeGreaterThan(1)
+  })
+
+  it('records the exact failed sum even when the fruit cannot move', () => {
+    const board = emptyBoard(); board[0] = 4; board[1] = 3; board[2] = 5
+    const state = slideReducer(playing(board), { type: 'slide', from: 0, direction: 'right', now: 1000 })
+    expect(state).toMatchObject({ board, score: 0, moveId: 0, lastFailure: { kind: 'total', values: [4, 3, 5], total: 12 } })
+    expect(slideFruit(board, 1, 'right').failure).toEqual({ kind: 'total', values: [3, 5], total: 8 })
   })
 
   it.each([

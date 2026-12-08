@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 import { BoardCountdown } from '../../components/BoardCountdown'
 import { getCountdownPhase } from '../../components/countdown'
 import signalSparkUrl from '../../components/assets/signal-spark.png'
-import type { CellPosition, ColorId, ColorLinksBoard, MatchGroup } from './types'
+import type { CellPosition, ColorId, ColorLinksBoard, LocatedTile, MatchGroup } from './types'
 import '../../components/pixel-clear-effect.css'
 
 export const COLOR_META = {
@@ -21,11 +21,13 @@ export type ColorLinksEffect = {
   points: number
 }
 
+export type ColorLinkTrace = { origin: CellPosition; targets: readonly LocatedTile[] }
+
 type ColorLinksBoardProps = {
   board: ColorLinksBoard
   disabled?: boolean
-  invalidCell?: CellPosition | null
-  openingMove?: Pick<ColorLinksEffect, 'origin' | 'matches'> | null
+  invalidTrace?: ColorLinkTrace | null
+  suggestedMove?: Pick<ColorLinksEffect, 'origin' | 'matches'> | null
   effect?: ColorLinksEffect | null
   reducedMotion?: boolean
   countdownSeconds?: number
@@ -116,8 +118,8 @@ function EffectLayer({ effect, rows, columns, portrait, reducedMotion }: {
 export function ColorLinksBoard({
   board,
   disabled = false,
-  invalidCell = null,
-  openingMove = null,
+  invalidTrace = null,
+  suggestedMove = null,
   effect = null,
   reducedMotion = false,
   countdownSeconds,
@@ -155,7 +157,8 @@ export function ColorLinksBoard({
   }
 
   const boardSize = `${columns} × ${rows}`
-  const openingOrigin = openingMove && boardPosition(openingMove.origin, rows, columns, portrait)
+  const guide = invalidTrace ?? (suggestedMove && { origin: suggestedMove.origin, targets: suggestedMove.matches.flatMap(({ tiles }) => tiles) })
+  const guideOrigin = guide && boardPosition(guide.origin, rows, columns, portrait)
   return (
     <div
       className="color-board-frame"
@@ -193,9 +196,10 @@ export function ColorLinksBoard({
             {row.map((cell, column) => {
               const position = { row: rowIndex, column }
               const meta = cell === null ? null : COLOR_META[cell]
-              const isInvalid = cell === null && sameCell(invalidCell, position)
-              const isOpeningCell = cell === null && sameCell(openingMove?.origin, position)
-              const isOpeningMatch = openingMove?.matches.some(({ tiles }) => tiles.some((tile) => sameCell(tile, position)))
+              const isGuideCell = cell === null && sameCell(guide?.origin, position)
+              const isOpeningCell = isGuideCell && !invalidTrace
+              const isInvalid = isGuideCell && invalidTrace !== null
+              const isGuideTarget = guide?.targets.some((tile) => sameCell(tile, position))
               const label = isEnglish()
                 ? `Row ${rowIndex + 1}, column ${column + 1}, ${meta ? translate(meta.label) + ' tile' : 'empty'}`
                 : `第 ${rowIndex + 1} 列第 ${column + 1} 欄，${meta ? `${meta.label}色塊` : '空格'}`
@@ -208,31 +212,31 @@ export function ColorLinksBoard({
                   data-row={rowIndex}
                   data-column={column}
                   aria-label={label}
-                  aria-description={isOpeningCell ? translate('建議第一步') : undefined}
-                  className={`color-cell ${cell === null ? 'is-color-empty' : `is-color-tile color-${cell}`}${isInvalid ? ' is-invalid-link' : ''}${isOpeningCell ? ' is-opening-cell' : ''}${isOpeningMatch ? ' is-opening-match' : ''}`}
+                  aria-description={isOpeningCell ? translate('建議走法') : undefined}
+                  className={`color-cell ${cell === null ? 'is-color-empty' : `is-color-tile color-${cell}`}${isInvalid ? ' is-invalid-link' : ''}${isOpeningCell ? ' is-opening-cell' : ''}${isGuideTarget ? invalidTrace ? ' is-invalid-target' : ' is-opening-match' : ''}`}
                   disabled={disabled || cell !== null}
                   onClick={(event) => {
                     // Touch submits on pointerup; keep keyboard/AT and mouse clicks.
                     if (event.detail === 0 || lastPointerType.current !== 'touch') onSelect?.(position)
                   }}
                 >
-                  {meta ? <span aria-hidden="true">{meta.symbol}</span> : isOpeningCell ? <span aria-hidden="true">⊙</span> : <span className="empty-cell-dot" aria-hidden="true" />}
+                  {meta ? <span aria-hidden="true">{meta.symbol}</span> : isGuideCell ? <span aria-hidden="true">{isInvalid ? '×' : '⊙'}</span> : <span className="empty-cell-dot" aria-hidden="true" />}
                 </button>
               )
             })}
           </div>
         ))}
-        {openingMove && openingOrigin ? (
-          <div className="color-opening-links" aria-hidden="true">
-            {openingMove.matches.flatMap(({ tiles }) => tiles.map((tile) => {
+        {guide && guideOrigin ? (
+          <div className={`color-guide-lines ${invalidTrace ? 'color-invalid-links' : 'color-opening-links'}`} aria-hidden="true">
+            {guide.targets.map((tile) => {
               const end = boardPosition(tile, rows, columns, portrait)
               return <i key={tile.direction} style={{
-                left: `${Math.min(openingOrigin.x, end.x)}%`,
-                top: `${Math.min(openingOrigin.y, end.y)}%`,
-                width: `${Math.abs(openingOrigin.x - end.x)}%`,
-                height: `${Math.abs(openingOrigin.y - end.y)}%`,
+                left: `${Math.min(guideOrigin.x, end.x)}%`,
+                top: `${Math.min(guideOrigin.y, end.y)}%`,
+                width: `${Math.abs(guideOrigin.x - end.x)}%`,
+                height: `${Math.abs(guideOrigin.y - end.y)}%`,
               }} />
-            }))}
+            })}
           </div>
         ) : null}
       </div>

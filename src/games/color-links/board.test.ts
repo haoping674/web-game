@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   evaluateBoardQuality,
   findAllValidMoves,
+  findBlockedLink,
   findMatchesAtCell,
   findNearestTiles,
   generateBoard,
@@ -58,6 +59,17 @@ describe('Color Links directional matching', () => {
       [null, 'teal', null],
     ]
     expect(findMatchesAtCell(board, { row: 1, column: 1 })).toEqual([])
+    expect(findBlockedLink(board, Object.values(findNearestTiles(board, { row: 1, column: 1 })))).toBeNull()
+  })
+
+  it('identifies which nearest tile blocks a matching color farther along its ray', () => {
+    const board: ColorLinksBoard = [['coral', null, 'blue', null, 'coral']]
+    const origin = { row: 0, column: 1 }
+    expect(findMatchesAtCell(board, origin)).toEqual([])
+    expect(findBlockedLink(board, Object.values(findNearestTiles(board, origin)))).toMatchObject({
+      blocker: { row: 0, column: 2, color: 'blue', direction: 'right' },
+      hidden: { row: 0, column: 4, color: 'coral', direction: 'right' },
+    })
   })
 
   it('finds all and only playable empty cells', () => {

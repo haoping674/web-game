@@ -6,12 +6,13 @@ import { useBoardCentering } from '../../hooks/useBoardCentering'
 import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { OverlayDialog } from '../../components/OverlayDialog'
 import { useGameActivity } from '../../hooks/useGameActivity'
-import { BOARD_COLUMNS, BOARD_ROWS, BOARD_SIZE } from '../../game/constants'
+import { BOARD_COLUMNS, BOARD_ROWS, BOARD_SIZE, TARGET_SUM } from '../../game/constants'
 import { playComboSound, stopComboAudio } from '../../game/soundManager'
 import { usePageVisibilityPause } from '../../hooks/usePageVisibilityPause'
+import { usePuzzleAutoHint } from '../../hooks/usePuzzleAutoHint'
 import { readAppStorage, recordGameResult, type GlobalSettings } from '../../shared/storage/appStorage'
 import { LeaderboardPanel } from '../../shared/leaderboard/LeaderboardPanel'
-import { createSlideState, findSlideOpeningMove, screenDirection, slideReducer, type Direction } from './model'
+import { createSlideState, findSlideHintMove, screenDirection, slideReducer, type Direction, type SlideFailure } from './model'
 import collectBurstUrl from './assets/collect-burst.png'
 import './slide-ten.css'
 
@@ -41,6 +42,15 @@ function formatTime(ms: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
+function describeSlideFailure(failure: SlideFailure): string {
+  if (failure.kind === 'no-fruit') return translate('這個方向沒有遇到其他水果。')
+  const { total, values } = failure
+  const description = total > TARGET_SUM ? '{sum}，超過 10。' : '{sum}，還差 {remaining} 才到 10。'
+  return translate(description)
+    .replace('{sum}', `${values.join(' + ')} = ${total}`)
+    .replace('{remaining}', String(TARGET_SUM - total))
+}
+
 function boardPosition(index: number, portrait: boolean) {
   const row = Math.floor(index / BOARD_COLUMNS)
   const column = index % BOARD_COLUMNS
@@ -49,7 +59,7 @@ function boardPosition(index: number, portrait: boolean) {
     : { x: (column + .5) / BOARD_COLUMNS * 100, y: (row + .5) / BOARD_ROWS * 100 }
 }
 
-function SlideMoveTrail({ from, to, portrait, opening = false }: { from: number; to: number; portrait: boolean; opening?: boolean }) {
+function SlideMoveTrail({ from, to, portrait, hint }: { from: number; to: number; portrait: boolean; hint?: 'opening' | 'auto' }) {
   const start = boardPosition(from, portrait)
   const end = boardPosition(to, portrait)
   const direction = start.y === end.y
@@ -57,9 +67,9 @@ function SlideMoveTrail({ from, to, portrait, opening = false }: { from: number;
     : (end.y > start.y ? 'down' : 'up')
   const columns = portrait ? BOARD_ROWS : BOARD_COLUMNS
   const rows = portrait ? BOARD_COLUMNS : BOARD_ROWS
-  const insetX = opening && start.x !== end.x ? 36 / columns : 0
-  const insetY = opening && start.y !== end.y ? 36 / rows : 0
-  return <span className={`slide-move-trail${opening ? ' is-opening-trail' : ''}`} aria-hidden="true" data-direction={direction} style={{
+  const insetX = hint && start.x !== end.x ? 36 / columns : 0
+  const insetY = hint && start.y !== end.y ? 36 / rows : 0
+  return <span className={`slide-move-trail${hint ? ' is-hint-trail' : ''}`} aria-hidden="true" data-direction={direction} data-hint={hint} style={{
     left: `${Math.min(start.x, end.x) + insetX}%`,
     top: `${Math.min(start.y, end.y) + insetY}%`,
     width: `${Math.abs(end.x - start.x) - 2 * insetX}%`,
@@ -86,11 +96,13 @@ export default function SlideTenGame({ globalSettings, onProgressChange, platfor
   const arrivals = new Map(game.arrivals.map((arrival) => [arrival.index, arrival.value]))
   const warning = playing && game.untilWaveMs <= 1_000
   const lastMove = playing && game.lastMove && game.elapsedMs - game.lastMove.atMs < 520 ? game.lastMove : null
-  const showOpeningMove = playing && game.pairs === 0
-  const openingMove = useMemo(() => showOpeningMove ? findSlideOpeningMove(game.board) : null, [game.board, showOpeningMove])
-  const openingDirection = openingMove && DIRECTIONS.find(({ direction }) => direction === screenDirection(openingMove.direction, portrait))
+  const { autoHint, resetAutoHint } = usePuzzleAutoHint(playing, game.pairs)
+  const showSuggestion = playing && (game.pairs === 0 || autoHint)
+  const suggestedMove = useMemo(() => showSuggestion ? findSlideHintMove(game.board) : null, [game.board, showSuggestion])
+  const suggestedDirection = suggestedMove && DIRECTIONS.find(({ direction }) => direction === screenDirection(suggestedMove.direction, portrait))
   const feedbackId = useId()
   const selectedFruit = selected !== null ? game.board[selected] : null
+  const failure = playing && selected === null ? game.lastFailure : null
   const pause = useCallback(() => dispatch({ type: 'pause', now: Date.now() }), [])
   const resume = useCallback(() => dispatch({ type: 'resume', now: Date.now() }), [])
 
@@ -121,6 +133,7 @@ export default function SlideTenGame({ globalSettings, onProgressChange, platfor
 
   const start = () => {
     roundKey.current = crypto.randomUUID()
+    resetAutoHint()
     recorded.current = false
     setRoundResult(null)
     lastSoundMove.current = 0
@@ -193,7 +206,7 @@ export default function SlideTenGame({ globalSettings, onProgressChange, platfor
             {game.status === 'paused' ? <div className="slide-paused-board" role="status"><span>Ⅱ</span><strong>{translate("果園休息中")}</strong><p>{translate("補入倒數已暫停。")}</p></div> : (
               <div className={`board-frame slide-board-frame${portrait ? ' is-portrait' : ''}`}>
                 <div className="slide-board" role="grid" aria-label={translate("滑滑湊十水果棋盤")} aria-rowcount={portrait ? BOARD_COLUMNS : BOARD_ROWS} aria-colcount={portrait ? BOARD_ROWS : BOARD_COLUMNS} style={{ '--slide-columns': portrait ? BOARD_ROWS : BOARD_COLUMNS, '--slide-rows': portrait ? BOARD_COLUMNS : BOARD_ROWS } as CSSProperties}>
-                  {openingMove ? <SlideMoveTrail from={openingMove.from} to={openingMove.to} portrait={portrait} opening /> : lastMove ? <SlideMoveTrail key={game.moveId} from={lastMove.from} to={lastMove.to} portrait={portrait} /> : null}
+                  {suggestedMove ? <SlideMoveTrail from={suggestedMove.from} to={suggestedMove.to} portrait={portrait} hint={autoHint ? 'auto' : 'opening'} /> : lastMove && lastMove.from !== lastMove.to ? <SlideMoveTrail key={game.moveId} from={lastMove.from} to={lastMove.to} portrait={portrait} /> : null}
                   {Array.from({ length: portrait ? BOARD_COLUMNS : BOARD_ROWS }, (_, visibleRow) => (
                     <div key={visibleRow} className="slide-board-row" role="row">
                       {Array.from({ length: portrait ? BOARD_ROWS : BOARD_COLUMNS }, (_, visibleCol) => {
@@ -203,9 +216,9 @@ export default function SlideTenGame({ globalSettings, onProgressChange, platfor
                         const matched = value === null && incoming === undefined && lastMove?.matched && lastMove.cleared.includes(index)
                         return (
                           <div className="slide-gridcell" role="gridcell" key={index}>
-                            <button type="button" className={`slide-cell${value === null ? ' is-empty' : ` fruit-cell fruit-theme-${(value - 1) % 9}`}${selected === index && value !== null ? ' is-selected' : ''}${incoming !== undefined ? ' is-arriving' : ''}${matched ? ' is-matched' : ''}${lastMove && !lastMove.matched && lastMove.to === index ? ' is-moved' : ''}${openingMove?.from === index ? ' is-opening-fruit' : ''}`}
+                            <button type="button" className={`slide-cell${value === null ? ' is-empty' : ` fruit-cell fruit-theme-${(value - 1) % 9}`}${selected === index && value !== null ? ' is-selected' : ''}${incoming !== undefined ? ' is-arriving' : ''}${matched ? ' is-matched' : ''}${lastMove && !lastMove.matched && lastMove.to === index ? ' is-moved' : ''}${suggestedMove?.from === index ? ' is-hint-fruit' : ''}`}
                               aria-label={translate(`第 ${visibleRow + 1} 列第 ${visibleCol + 1} 格，${value === null ? '空格' : `水果 ${value}`}${incoming !== undefined ? `，即將長出 ${incoming}` : ''}`)}
-                              aria-describedby={openingMove?.from === index ? feedbackId : undefined}
+                              aria-describedby={!failure && suggestedMove?.from === index ? feedbackId : undefined}
                               aria-pressed={value !== null && selected === index} disabled={!playing || value === null} data-index={index} data-value={value ?? ''}
                               onPointerDown={(event) => pointerDown(event, index)} onPointerUp={pointerUp} onPointerCancel={() => { gesture.current = null }}
                               onClick={(event) => { if (event.detail === 0 && value !== null) setSelected(index) }}>
@@ -220,8 +233,8 @@ export default function SlideTenGame({ globalSettings, onProgressChange, platfor
                 </div>
               </div>
             )}
-            <div className="slide-input-bar"><p id={feedbackId} className="slide-feedback" role="status">{openingMove && openingDirection && (selected === null || selected === openingMove.from)
-              ? translate('把框住的 {fruit} 沿箭頭滑動（{direction}）。').replace('{fruit}', String(game.board[openingMove.from])).replace('{direction}', translate(openingDirection.label))
+            <div className="slide-input-bar"><p id={feedbackId} className="slide-feedback" role="status">{failure ? describeSlideFailure(failure) : suggestedMove && suggestedDirection && (selected === null || selected === suggestedMove.from)
+              ? translate('把框住的 {fruit} 沿箭頭滑動（{direction}）。').replace('{fruit}', String(game.board[suggestedMove.from])).replace('{direction}', translate(suggestedDirection.label))
               : selectedFruit ? translate(`已選 ${selectedFruit}，沿直線依序湊 ${10 - selectedFruit}，可跨空格；滑動或按方向。`) : lastMove?.matched ? translate(`消除 ${lastMove.cleared.length} 顆 +${lastMove.points}！繼續尋找下一組。`) : translate('滑動水果，或點選後按方向，撞出剛好 10。')}</p><div className="slide-direction-pad" role="group" aria-label={translate("滑動方向")}>{DIRECTIONS.map(({ direction, symbol, label }) => <button type="button" key={direction} aria-label={translate(label)} disabled={!playing || !selectedFruit} onClick={() => selected !== null && move(selected, direction)}>{symbol}</button>)}</div></div>
             <p className="shortcut-tip">{translate("每消除一顆得 1 分 · 固定每 4 秒補入 · 每 45 秒增加數量 · 選水果後方向鍵移動，Esc 暫停")}</p>
           </div>

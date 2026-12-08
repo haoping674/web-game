@@ -39,6 +39,21 @@ function elapse(seconds: number) {
 }
 
 describe('Color Links countdown integration', () => {
+  it('briefly traces the nearest tiles after a miss, then hints without resetting the wait', () => {
+    const { container } = startGame()
+    elapse(4)
+    fireEvent.click(screen.getByRole('gridcell', { name: '第 1 列第 1 欄，空格' }))
+    expect(container.querySelectorAll('.color-invalid-links i')).toHaveLength(2)
+    expect(container.querySelector('.color-feedback')).toHaveTextContent('這格沒有同色配對。 扣 2 秒。')
+    expect(screen.queryByText('試試標示的空格')).toBeNull()
+    elapse(1)
+    expect(container.querySelector('.color-invalid-links')).toBeNull()
+    expect(screen.getByText('試試標示的空格')).toBeInTheDocument()
+    expect(container.querySelector('.color-feedback')).toHaveTextContent('扣 2 秒')
+    fireEvent.click(screen.getByRole('gridcell', { name: '第 2 列第 2 欄，空格' }))
+    expect(container.querySelector('.color-guide-lines')).toBeNull()
+  })
+
   it('follows the game clock and penalty jumps, pauses, resumes, expires, and resets', () => {
     const { container } = startGame()
     const frame = () => container.querySelector('.color-board-frame')
@@ -70,7 +85,7 @@ describe('Color Links countdown integration', () => {
   it('accepts a clearing move in the final second and removes the warning on early completion', () => {
     const { container } = startGame()
     const openingCell = screen.getByRole('gridcell', { name: '第 2 列第 2 欄，空格' })
-    expect(openingCell).toHaveAccessibleDescription('建議第一步')
+    expect(openingCell).toHaveAccessibleDescription('建議走法')
     expect(container.querySelectorAll('.color-opening-links i')).toHaveLength(4)
     elapse(29)
     expect(container.querySelector('.board-countdown-badge')).toHaveTextContent('剩 1 秒')

@@ -23,25 +23,38 @@ function inBounds(board: ColorLinksBoard, row: number, column: number): boolean 
   return row >= 0 && row < board.length && column >= 0 && column < (board[row]?.length ?? 0)
 }
 
+function findTileInDirection(board: ColorLinksBoard, origin: CellPosition, direction: Direction, colors?: ReadonlySet<ColorId>): LocatedTile | undefined {
+  const [rowDelta, columnDelta] = DIRECTION_DELTAS[direction]
+  let row = origin.row + rowDelta
+  let column = origin.column + columnDelta
+  while (inBounds(board, row, column)) {
+    const color = board[row]?.[column]
+    if (color && (!colors || colors.has(color))) return { row, column, color, direction }
+    row += rowDelta
+    column += columnDelta
+  }
+  return undefined
+}
+
 export function findNearestTiles(board: ColorLinksBoard, position: CellPosition): NearestTiles {
   if (!inBounds(board, position.row, position.column)) return {}
   if (board[position.row]?.[position.column] !== null) return {}
   const nearest: NearestTiles = {}
   for (const direction of DIRECTIONS) {
-    const [rowDelta, columnDelta] = DIRECTION_DELTAS[direction]
-    let row = position.row + rowDelta
-    let column = position.column + columnDelta
-    while (inBounds(board, row, column)) {
-      const color = board[row]?.[column]
-      if (color !== null && color !== undefined) {
-        nearest[direction] = { row, column, color, direction }
-        break
-      }
-      row += rowDelta
-      column += columnDelta
-    }
+    const tile = findTileInDirection(board, position, direction)
+    if (tile) nearest[direction] = tile
   }
   return nearest
+}
+
+export function findBlockedLink(board: ColorLinksBoard, nearest: readonly LocatedTile[]) {
+  for (const blocker of nearest) {
+    const otherColors = new Set(nearest.filter((tile) => tile.direction !== blocker.direction).map((tile) => tile.color))
+    if (otherColors.size === 0) break
+    const hidden = findTileInDirection(board, blocker, blocker.direction, otherColors)
+    if (hidden) return { blocker, hidden }
+  }
+  return null
 }
 
 export function findMatchesAtCell(board: ColorLinksBoard, position: CellPosition): MatchGroup[] {
