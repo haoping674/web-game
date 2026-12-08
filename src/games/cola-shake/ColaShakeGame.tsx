@@ -1,8 +1,8 @@
+import { SceneResetButton } from '../../shared/components/SceneResetButton'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { OverlayDialog } from '../../components/OverlayDialog'
 import { useGameActivity } from '../../hooks/useGameActivity'
 import { fixedClock } from '../../shared/immersive/fixedClock'
-import { LeaderboardDialog } from '../../shared/leaderboard/LeaderboardDialog'
 import { LeaderboardPanel } from '../../shared/leaderboard/LeaderboardPanel'
 import { recordGameResult, type GlobalSettings } from '../../shared/storage/appStorage'
 import { makeColaAudio } from './colaAudio'
@@ -32,11 +32,9 @@ export default function ColaShakeGame({ globalSettings, highScore, onProgressCha
   const [touchDevice] = useState(() => window.matchMedia('(any-pointer: coarse)').matches)
   const [reading, setReading] = useState(INITIAL)
   const [result, setResult] = useState(false)
-  const [board, setBoard] = useState(false)
-  const [heard, setHeard] = useState(true)
   const [sceneError, setSceneError] = useState(false)
   const [sceneVersion, setSceneVersion] = useState(0)
-  const pause = platformSettingsOpen || board
+  const pause = platformSettingsOpen
   const live = useRef({ pause, globalSettings, onProgressChange })
   useEffect(() => { live.current = { pause, globalSettings, onProgressChange } }, [pause, globalSettings, onProgressChange])
   useGameActivity(reading.phase !== 'result' && (reading.pressure > 0 || reading.phase !== 'shake'))
@@ -48,8 +46,8 @@ export default function ColaShakeGame({ globalSettings, highScore, onProgressCha
   }, [])
 
   useEffect(() => {
-    audio.current?.setEnabled(globalSettings.soundEnabled && heard)
-  }, [globalSettings.soundEnabled, heard])
+    audio.current?.setEnabled(globalSettings.soundEnabled)
+  }, [globalSettings.soundEnabled])
 
   useEffect(() => {
     if (!canvas.current) return
@@ -185,7 +183,7 @@ export default function ColaShakeGame({ globalSettings, highScore, onProgressCha
 
   async function enableMotion(): Promise<void> {
     audio.current?.unlock()
-    if (motion === 'active' || motion === 'pending') { setMotion('off'); return }
+    if (motion !== 'off') return
     const provider = window.DeviceMotionEvent as (typeof DeviceMotionEvent & { requestPermission?: () => Promise<string> }) | undefined
     if (!provider || !window.isSecureContext) { setMotion('unavailable'); return }
     try {
@@ -236,6 +234,17 @@ export default function ColaShakeGame({ globalSettings, highScore, onProgressCha
     if (canvas.current?.hasPointerCapture(grip.id)) canvas.current.releasePointerCapture(grip.id)
   }
 
+  function endDrag(event: PointerEvent<HTMLCanvasElement>): void {
+    const grip = gesture.current
+    if (!grip || event.pointerId !== grip.id) return
+    const tapped = Math.hypot(event.clientX - grip.startX, event.clientY - grip.startY) < 8
+      && grip.anchorX === grip.startX && grip.anchorY === grip.startY
+    releaseGrip(event.pointerId)
+    if (!tapped || round.current.phase !== 'shake') return
+    if (touchDevice && motion === 'off' && event.pointerType === 'touch') void enableMotion()
+    if (round.current.tapShake()) playShake(.57)
+  }
+
   function beginOpen(): void {
     if (live.current.pause || sceneError || round.current.phase !== 'shake') return
     audio.current?.unlock()
@@ -251,50 +260,46 @@ export default function ColaShakeGame({ globalSettings, highScore, onProgressCha
     setResult(false)
   }
 
-  const preLaunch = reading.phase === 'shake' || reading.phase === 'opening'
   const active = reading.phase === 'shake'
   const hint = reading.phase === 'opening'
     ? reading.lid >= SEAL_BREAK * 100 ? '泡沫正從瓶蓋邊緣溢出。' : '瓶蓋正在鬆開。'
     : reading.phase === 'spray' ? '以液滴最遠落點計分。'
       : reading.phase === 'result' ? '本局噴射完畢。'
-        : motion === 'active' ? '握住手機，往任意方向搖。' : '按住瓶身，往任意方向甩。'
+        : motion === 'active' ? '握住手機搖晃，準備好就點瓶蓋。'
+          : touchDevice && motion === 'off' ? '拖曳瓶身，或輕點瓶身啟用實體搖晃。準備好就點瓶蓋。'
+            : '拖曳瓶身搖晃，準備好就點瓶蓋。'
 
   return (
     <section className="cola-game" aria-labelledby="cola-title">
       <header className="cola-header">
         <div><p className="eyebrow">解解壓</p><h1 id="cola-title">可樂噴多遠</h1></div>
-        <button className="cola-secondary" type="button" onClick={() => setBoard(true)}>線上排行榜</button>
       </header>
       <div className="cola-stage" data-phase={reading.phase}>
-        <canvas key={sceneVersion} ref={canvas} aria-hidden="true" onPointerDown={dragStart} onPointerMove={dragMove}
-          onPointerUp={event => releaseGrip(event.pointerId)} onPointerCancel={event => releaseGrip(event.pointerId)}
+        <canvas key={sceneVersion} ref={canvas} tabIndex={active && !sceneError ? 0 : -1} aria-label="可樂瓶，空白鍵搖晃"
+          onKeyDown={event => {
+            if (event.key !== ' ' || !active || pause) return
+            event.preventDefault()
+            audio.current?.unlock()
+            if (round.current.tapShake()) playShake(.57)
+          }} onPointerDown={dragStart} onPointerMove={dragMove}
+          onPointerUp={endDrag} onPointerCancel={event => releaseGrip(event.pointerId)}
           onLostPointerCapture={event => releaseGrip(event.pointerId)} />
         <div className="cola-readout"><span>最遠落點</span><strong>{reading.distance} <small>cm</small></strong></div>
         {active && !sceneError && <button ref={capTarget} type="button" className="cola-cap-target" aria-label="打開瓶蓋" onClick={beginOpen} />}
-        {sceneError && <div className="cola-scene-error" role="status">3D 畫面暫時無法顯示。<button type="button" className="cola-secondary" onClick={() => { reset(); setSceneError(false); setSceneVersion(version => version + 1) }}>重試</button></div>}
+        {sceneError && <div className="cola-scene-error" role="status">3D 畫面暫時無法顯示，可點畫面右上角的重新開始圖示。</div>}
+        <SceneResetButton onClick={() => {
+          reset()
+          if (sceneError) {
+            setSceneError(false)
+            setSceneVersion(version => version + 1)
+          }
+        }} />
       </div>
       <div className="cola-console">
         <div className="cola-feedback">
           <div className="cola-pressure-label"><label htmlFor="cola-pressure">氣泡壓力</label><span>{reading.pressure}%</span></div>
           <progress id="cola-pressure" max="100" value={reading.pressure} />
           <p aria-live="polite">{hint}</p>
-        </div>
-        <div className="cola-actions">
-          {preLaunch && <button className="cola-open" type="button" onClick={beginOpen} disabled={sceneError || !active}>
-            <span style={{ inlineSize: `${reading.lid}%` }} aria-hidden="true" />{active ? '開蓋' : '開蓋中…'}
-          </button>}
-          {reading.phase === 'result' && <button className="cola-open" type="button" onClick={reset}>再搖一瓶</button>}
-          {reading.phase === 'opening' && <button className="cola-secondary" type="button" onClick={reset}>換一瓶</button>}
-          {reading.phase === 'result' && !result && <button className="cola-secondary" type="button" onClick={() => setResult(true)}>查看本局結果</button>}
-          {active && touchDevice && <button className="cola-secondary" type="button" onClick={() => { void enableMotion() }} aria-pressed={motion === 'pending' || motion === 'active'}>
-            {motion === 'active' ? '停用實體搖晃' : motion === 'pending' ? '正在偵測實體搖晃' : '啟用實體搖晃'}
-          </button>}
-          {active && <button className="cola-secondary" type="button" disabled={sceneError} onClick={() => {
-            audio.current?.unlock()
-            if (round.current.tapShake()) playShake(.57)
-          }}>點按搖晃</button>}
-          <button className="cola-secondary" type="button" disabled={!globalSettings.soundEnabled} aria-pressed={globalSettings.soundEnabled && heard}
-            onClick={() => { audio.current?.setEnabled(!heard && globalSettings.soundEnabled); setHeard(!heard); if (!heard) audio.current?.unlock() }}>音效</button>
         </div>
         {motion === 'unavailable' && active && <p className="cola-motion-note" role="status">目前收不到動作感測資料。可以直接拖曳瓶身或點按搖晃。</p>}
       </div>
@@ -304,10 +309,8 @@ export default function ColaShakeGame({ globalSettings, highScore, onProgressCha
       </div>
       {result && <OverlayDialog label="本局結果" onClose={() => setResult(false)}>
         <p className="eyebrow">最遠落點</p><h2 className="cola-result-distance">{reading.distance} <small>cm</small></h2>
-        <button type="button" className="primary-button" onClick={reset}>再搖一瓶</button>
         <LeaderboardPanel board="cola-distance" score={reading.distance} />
       </OverlayDialog>}
-      {board && <LeaderboardDialog initialBoard="cola-distance" onClose={() => setBoard(false)} />}
     </section>
   )
 }

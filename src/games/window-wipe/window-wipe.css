@@ -1,0 +1,118 @@
+.window-game {
+  display: grid;
+  gap: 14px;
+  width: min(100%, 990px);
+  margin-inline: auto;
+}
+
+.window-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+}
+
+.window-heading h1 {
+  margin: 0;
+  line-height: 1.12;
+  font-size: clamp(1.85rem, 4vw, 3rem);
+}
+
+.window-heading p {
+  margin: 0;
+}
+
+.window-heading .eyebrow {
+  margin-bottom: 5px;
+}
+
+.window-instructions {
+  margin: -7px 0 0;
+  color: #465a46;
+  font-size: 0.92rem;
+}
+
+.window-frame {
+  --frame-width: clamp(10px, 1.7vw, 19px);
+  padding: var(--frame-width);
+  padding-bottom: calc(var(--frame-width) + 5px);
+  border: 1px solid #4d5e4a;
+  border-radius: 14px;
+  background: repeating-linear-gradient(4deg, #b9af8330 0 1px, transparent 1px 6px),
+    linear-gradient(128deg, #657662 4%, #3b5148 38%, #293f38 78%, #405849);
+  box-shadow: inset 0 1px 1px #ebf1ce8c, inset 0 -3px 4px #10251995, 0 10px 23px #293d2929;
+}
+
+.window-pane {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  height: clamp(340px, 57vh, 660px);
+  border-radius: 4px;
+  outline: 1px solid #172e25;
+  background: #7d997a;
+  box-shadow: 0 0 0 2px #162a2585;
+}
+
+.window-pane::after {
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 9px #13281c73, inset 1px 1px 0 #f4fff485;
+  content: '';
+  pointer-events: none;
+}
+
+.window-pane canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.window-pane[data-holding='true'] canvas {
+  cursor: grabbing;
+}
+
+.window-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 8px;
+  color: #fcfff2;
+  background: #3c5347;
+}
+
+.window-loading p {
+  margin: 0;
+}
+
+.window-pane canvas:focus-visible {
+  outline: 2px solid #f3ffee;
+  outline-offset: -4px;
+}
+
+.window-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .window-game {
+    width: calc(100% - 32px);
+  }
+
+  .window-pane {
+    height: clamp(290px, 55svh, 540px);
+  }
+}

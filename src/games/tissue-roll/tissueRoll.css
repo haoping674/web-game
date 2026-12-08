@@ -4,7 +4,7 @@
   color: #293d30;
 }
 
-.tissue-heading, .tissue-console, .tissue-tools {
+.tissue-heading, .tissue-console {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -56,26 +56,7 @@
 
 .tissue-console p { margin: 0; line-height: 1.6; }
 .tissue-console .tissue-record { margin-top: 2px; color: #536454; font-size: 0.83rem; font-variant-numeric: tabular-nums; }
-.tissue-tools { flex-wrap: wrap; justify-content: flex-start; gap: 7px; }
-
-.tissue-button {
-  min-block-size: 44px;
-  padding: 7px 13px;
-  border: 1px solid #bec9b3;
-  border-radius: 9px;
-  background: #fbfaf1;
-  color: #293d30;
-  font: inherit;
-  font-size: 0.875rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.tissue-button:hover:not(:disabled) { background: #e9eddf; }
-.tissue-button:disabled { opacity: 0.55; cursor: default; }
-.tissue-button:focus-visible { outline: 3px solid #557044; outline-offset: 3px; }
-.tissue-flick, .tissue-flick:hover:not(:disabled) { background: #435d3c; color: #fffdf5; border-color: #435d3c; }
-.tissue-flick:hover:not(:disabled) { background: #354d30; }
+.tissue-stage:focus-visible { outline: 2px solid #fffdf5; outline-offset: -4px; }
 
 .tissue-notice {
   color: #536454;

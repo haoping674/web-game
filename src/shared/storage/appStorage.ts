@@ -38,8 +38,10 @@ export type ColorLinksResult =
 export type AppStorage = {
   version: number
   globalSettings: GlobalSettings
-  games: Record<GameId, GameProgress>
+  games: Record<TrackedGameId, GameProgress>
 }
+
+type TrackedGameId = Exclude<GameId, 'windowWipe'>
 
 const DEFAULT_PROGRESS: GameProgress = { highScore: 0, gamesPlayed: 0 }
 export const DEFAULT_APP_STORAGE: AppStorage = {
@@ -279,7 +281,7 @@ export function updateGlobalSettings(settings: GlobalSettings, storage?: Storage
   return saveAppStorage({ ...current, globalSettings: settings }, storage)
 }
 
-export function recordGameResult(gameId: GameId, score: number, storage?: Storage, playedAt = new Date()): AppStorage {
+export function recordGameResult(gameId: TrackedGameId, score: number, storage?: Storage, playedAt = new Date()): AppStorage {
   const current = readAppStorage(storage)
   const progress = current.games[gameId]
   return saveAppStorage({
@@ -384,7 +386,7 @@ export function recordTimingResult(target: number, errorMs: number, storage?: St
   }, storage)
 }
 
-export function markGameTutorialSeen(gameId: GameId, storage?: Storage): AppStorage {
+export function markGameTutorialSeen(gameId: TrackedGameId, storage?: Storage): AppStorage {
   const current = readAppStorage(storage)
   return saveAppStorage({
     ...current,
@@ -416,7 +418,7 @@ export function recordLengthResult(errorBp: number, storage?: Storage): AppStora
   }, storage)
 }
 
-export function resetGameProgress(gameId: GameId, storage?: Storage): AppStorage {
+export function resetGameProgress(gameId: TrackedGameId, storage?: Storage): AppStorage {
   const current = readAppStorage(storage)
   return saveAppStorage({
     ...current,

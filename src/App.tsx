@@ -27,6 +27,7 @@ const LengthSenseGame = lazy(() => import('./games/length-sense/LengthSenseGame'
 const ShapeSenseGame = lazy(() => import('./games/shape-sense/ShapeSenseGame'))
 const TissueRollGame = lazy(() => import('./games/tissue-roll/TissueRollGame'))
 const ColaShakeGame = lazy(() => import('./games/cola-shake/ColaShakeGame'))
+const WindowWipeGame = lazy(() => import('./games/window-wipe/WindowWipeGame'))
 
 type RouteErrorBoundaryProps = { children: ReactNode; onHome: () => void }
 type RouteErrorBoundaryState = { failed: boolean }
@@ -130,6 +131,8 @@ function App() {
                 <ColaShakeGame globalSettings={storage.globalSettings} highScore={storage.games.colaShake.highScore} onProgressChange={refreshStorage} platformSettingsOpen={settingsOpen} />
               ) : pathname === '/games/tissue-roll' ? (
                 <TissueRollGame globalSettings={storage.globalSettings} progress={storage.games.tissueRoll} onProgressChange={refreshStorage} platformSettingsOpen={settingsOpen} />
+              ) : pathname === '/games/window-wipe' ? (
+                <WindowWipeGame globalSettings={storage.globalSettings} platformSettingsOpen={settingsOpen} />
               ) : pathname === '/games/shape-sense' ? (
                 <ShapeSenseGame progress={storage.games.shapeSense} onProgressChange={refreshStorage} platformSettingsOpen={settingsOpen} />
               ) : pathname === '/games/length-sense' ? (

@@ -7,7 +7,7 @@ import { SITE_NAMES } from './locale'
 import { CHINESE_HOME_HEADING, CHINESE_HOME_INTRO } from './seo'
 import './home.css'
 
-const GAME_CATEGORIES = { reactionTime: '憑感覺', shapeSense: '憑感覺', lengthSense: '憑感覺', secondSense: '憑感覺', fruitSum: '動動腦', colorLinks: '動動腦', slideTen: '動動腦', sproutIsland: '慢慢養', ashbound: '去冒險', tissueRoll: '解解壓', colaShake: '解解壓' } as const
+const GAME_CATEGORIES = { reactionTime: '憑感覺', shapeSense: '憑感覺', lengthSense: '憑感覺', secondSense: '憑感覺', fruitSum: '動動腦', colorLinks: '動動腦', slideTen: '動動腦', sproutIsland: '慢慢養', ashbound: '去冒險', tissueRoll: '解解壓', colaShake: '解解壓', windowWipe: '解解壓' } as const
 const FILTERS = ['全部遊戲', '憑感覺', '動動腦', '慢慢養', '去冒險', '解解壓'] as const
 const HERO_FRUIT = [2, 4, 6, 3, 1, 5, 1, 3, 2, 7, 4, 8, 6, 2, 9, 3, 5, 1, 4, 6, 7, 2, 8, 3, 1]
 
@@ -90,6 +90,7 @@ function GameCard({ game, highScore, bestTimeSeconds, reactionBestMs, paperSheet
   const isLength = game.id === 'lengthSense'
   const isTissue = game.id === 'tissueRoll'
   const isCola = game.id === 'colaShake'
+  const isWindow = game.id === 'windowWipe'
   const recordLabel = isCola ? '最遠落點' : isTissue ? '累積抽出' : isShape ? '本機最高分' : isTiming || isLength ? '本機最高精準分' : isAshbound ? '最深探索紀錄' : isSprout ? '最高精靈等級' : isFruit
     ? '本機最高分'
     : '最快清空 · 時限最高'
@@ -100,12 +101,12 @@ function GameCard({ game, highScore, bestTimeSeconds, reactionBestMs, paperSheet
     <article className={`game-choice-card game-${game.id}`} style={{ '--card-accent': game.accent } as React.CSSProperties}>
       <button type="button" className="game-card-hitbox" onClick={onOpen} aria-label={`開始 ${game.name}`} />
       <div className="game-card-copy">
-        <p className="eyebrow"><span>{GAME_CATEGORIES[game.id]}</span> / {isReaction ? '反應速度' : isCola ? '3D 噴射挑戰' : isTissue ? '3D 自由發洩' : isShape ? '徒手畫圖' : isLength ? '長度直覺' : isTiming ? '直覺計時' : game.id === 'slideTen' ? '滑動配對 · 試玩版' : isAshbound ? '回合策略' : isSprout ? '合成養成' : isFruit ? '數字益智' : '色彩消除'}</p>
+        <p className="eyebrow"><span>{GAME_CATEGORIES[game.id]}</span> / {isWindow ? '自由刮水' : isReaction ? '反應速度' : isCola ? '3D 噴射挑戰' : isTissue ? '3D 自由發洩' : isShape ? '徒手畫圖' : isLength ? '長度直覺' : isTiming ? '直覺計時' : game.id === 'slideTen' ? '滑動配對 · 試玩版' : isAshbound ? '回合策略' : isSprout ? '合成養成' : isFruit ? '數字益智' : '色彩消除'}</p>
         <h2>{game.name}</h2>
         <p>{game.description}</p>
-        <span className="local-record">{isReaction ? '本機最快反應' : recordLabel} <strong>{isReaction ? (reactionBestMs === undefined ? '—' : `${reactionBestMs} ms`) : recordValue}</strong></span>
+        {!isWindow && <span className="local-record">{isReaction ? '本機最快反應' : recordLabel} <strong>{isReaction ? (reactionBestMs === undefined ? '—' : `${reactionBestMs} ms`) : recordValue}</strong></span>}
       </div>
-      {isReaction ? <div className="home-preview timing-preview reaction-preview" aria-hidden="true"><span>按！</span></div> : isCola ? <img className="home-preview cola-preview" src={`${import.meta.env.BASE_URL}cola-shake/preview.webp`} width="300" height="240" alt="" loading="lazy" /> : isTissue ? <img className="home-preview tissue-preview" src={`${import.meta.env.BASE_URL}tissue-roll/preview.png`} width="300" height="240" alt="" loading="lazy" /> : isShape ? <div className="home-preview shape-preview" aria-hidden="true"><span /><span /></div> : isLength ? <div className="home-preview length-preview" aria-hidden="true"><span /><span /><small>JUST THIS LONG ↔</small></div> : isTiming ? <div className="home-preview timing-preview" aria-hidden="true"><span>3.000<small>JUST RIGHT ✦</small></span></div> : isAshbound ? <div className="home-preview ash-preview" aria-hidden="true"><span>†</span></div> : isSprout ? <div className="home-preview sprout-preview" aria-hidden="true"><span>✦</span><strong>🌱</strong><i>Lv. ∞</i></div> : isFruit ? <FruitPreview slide={game.id === 'slideTen'} /> : <ColorPreview />}
+      {isWindow ? <img className="home-preview window-preview" src={`${import.meta.env.BASE_URL}window-wipe/preview.webp`} width="300" height="240" alt="" loading="lazy" /> : isReaction ? <div className="home-preview timing-preview reaction-preview" aria-hidden="true"><span>按！</span></div> : isCola ? <img className="home-preview cola-preview" src={`${import.meta.env.BASE_URL}cola-shake/preview.webp`} width="300" height="240" alt="" loading="lazy" /> : isTissue ? <img className="home-preview tissue-preview" src={`${import.meta.env.BASE_URL}tissue-roll/preview.png`} width="300" height="240" alt="" loading="lazy" /> : isShape ? <div className="home-preview shape-preview" aria-hidden="true"><span /><span /></div> : isLength ? <div className="home-preview length-preview" aria-hidden="true"><span /><span /><small>JUST THIS LONG ↔</small></div> : isTiming ? <div className="home-preview timing-preview" aria-hidden="true"><span>3.000<small>JUST RIGHT ✦</small></span></div> : isAshbound ? <div className="home-preview ash-preview" aria-hidden="true"><span>†</span></div> : isSprout ? <div className="home-preview sprout-preview" aria-hidden="true"><span>✦</span><strong>🌱</strong><i>Lv. ∞</i></div> : isFruit ? <FruitPreview slide={game.id === 'slideTen'} /> : <ColorPreview />}
       <span className="game-start-button" aria-hidden="true">開始遊戲 <span>↗</span></span>
     </article>
   )
@@ -136,17 +137,20 @@ export function HomePage({ data, onNavigate, onSettings }: HomePageProps) {
         <div className="home-filters" role="group" aria-label="遊戲分類">{FILTERS.map((item) => <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)}>{item}{item === '全部遊戲' ? <span>{String(GAME_REGISTRY.length).padStart(2, '0')}</span> : null}</button>)}</div>
       </section>
       <section className="game-choice-grid" aria-label="選擇遊戲">
-        {games.map((game) => (
-          <GameCard
-            key={game.id}
-            game={game}
-            highScore={data.games[game.id].highScore}
-            bestTimeSeconds={data.games[game.id].bestTimeSeconds}
-            reactionBestMs={data.games[game.id].reactionBestMs}
-            paperSheets={data.games[game.id].paperSheets}
-            onOpen={() => onNavigate(game.route)}
-          />
-        ))}
+        {games.map((game) => {
+          const progress = game.id === 'windowWipe' ? undefined : data.games[game.id]
+          return (
+            <GameCard
+              key={game.id}
+              game={game}
+              highScore={progress?.highScore ?? 0}
+              bestTimeSeconds={progress?.bestTimeSeconds}
+              reactionBestMs={progress?.reactionBestMs}
+              paperSheets={progress?.paperSheets}
+              onOpen={() => onNavigate(game.route)}
+            />
+          )
+        })}
       </section>
       <aside className="home-closing-note"><span aria-hidden="true">✳</span><p>不用很厲害，也能玩得很開心。<small>每一局，都是留給自己的小休息。</small></p><a href="#game-library">再選一款 <span aria-hidden="true">↑</span></a></aside>
       <footer className="platform-footer">

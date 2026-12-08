@@ -6,10 +6,11 @@ const origin = 'https://games.haoping.tw'
 const read = (path) => readFile(new URL(`../dist/${path}`, import.meta.url), 'utf8')
 const sitemap = new JSDOM(await read('sitemap.xml'), { contentType: 'application/xml' }).window.document
 const urls = [...sitemap.querySelectorAll('url > loc')].map((node) => node.textContent)
-assert.equal(urls.length, 19, 'Sitemap must contain twelve Chinese pages and seven English pages')
+assert.equal(urls.length, 20, 'Sitemap must contain thirteen Chinese pages and seven English pages')
 assert.ok(urls.includes(`${origin}/games/reaction-time`), 'Reaction Time must have a Chinese index entry')
 assert.ok(urls.includes(`${origin}/games/tissue-roll`), 'Tissue Roll must have a Chinese index entry')
 assert.ok(urls.includes(`${origin}/games/cola-shake`), 'Cola Shake must have a Chinese index entry')
+assert.ok(urls.includes(`${origin}/games/window-wipe`), 'Window Wipe must have a Chinese index entry')
 assert.ok(urls.includes(`${origin}/games/shape-sense`), 'Shape Sense must have a Chinese index entry')
 assert.ok(urls.includes(`${origin}/en/games/shape-sense`), 'Shape Sense must have an English index entry')
 assert.equal(new Set(urls).size, urls.length, 'Sitemap URLs must be unique')
@@ -26,7 +27,7 @@ for (const url of urls) {
   assert.ok(document.querySelector('#root h1')?.textContent, `Missing non-JS content: ${file}`)
   const english = pathname === '/en' || pathname.startsWith('/en/')
   assert.equal(document.documentElement.lang, english ? 'en' : 'zh-Hant', file)
-  assert.equal(document.querySelectorAll(english ? '#root a[href^="/en/games/"]' : '#root a[href^="/games/"]').length, english ? 6 : 11, file)
+  assert.equal(document.querySelectorAll(english ? '#root a[href^="/en/games/"]' : '#root a[href^="/games/"]').length, english ? 6 : 12, file)
   if (english) {
     assert.ok(!/[\u3400-\u9fff]/.test(document.querySelector('#root').textContent), file)
     const alternates = [...document.querySelectorAll('link[hreflang]')]

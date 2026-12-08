@@ -49,7 +49,7 @@ export default defineConfig(({ mode }) => {
           cleanupOutdatedCaches: true,
           navigateFallback: `${base}index.html`,
           navigateFallbackDenylist: [/^\/api(?:\/|$)/, /^\/_/, /\/[^/?]+\.[^/]+$/],
-          globPatterns: ['**/*.{html,js,css,svg,png,ico,webmanifest,woff2}', 'cola-shake/*.{mp3,webp,md}'],
+          globPatterns: ['**/*.{html,js,css,svg,png,ico,webmanifest,woff2}', 'cola-shake/*.{mp3,webp,md}', 'window-wipe/*.webp'],
           globIgnores: ['**/node_modules/**/*', '**/TissueRollGame-*.js'],
           runtimeCaching: [{
             urlPattern: ({ sameOrigin, url }) => sameOrigin && (

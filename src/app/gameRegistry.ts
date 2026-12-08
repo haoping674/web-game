@@ -1,4 +1,4 @@
-export type GameId = 'fruitSum' | 'colorLinks' | 'sproutIsland' | 'ashbound' | 'slideTen' | 'secondSense' | 'lengthSense' | 'shapeSense' | 'tissueRoll' | 'colaShake' | 'reactionTime'
+export type GameId = 'fruitSum' | 'colorLinks' | 'sproutIsland' | 'ashbound' | 'slideTen' | 'secondSense' | 'lengthSense' | 'shapeSense' | 'tissueRoll' | 'colaShake' | 'reactionTime' | 'windowWipe'
 
 export type GameDefinition = {
   id: GameId
@@ -11,6 +11,15 @@ export type GameDefinition = {
 }
 
 export const GAME_REGISTRY = [
+  {
+    id: 'windowWipe',
+    name: '把玻璃刮乾淨',
+    eyebrow: 'AFTER THE RAIN',
+    description: '拖著刮刀推開清潔液，慢慢看清雨後的小院。想再刮一次，隨時重置玻璃。',
+    route: '/games/window-wipe',
+    status: 'available',
+    accent: '#456752',
+  },
   {
     id: 'reactionTime',
     name: '反應力挑戰',
@@ -33,7 +42,7 @@ export const GAME_REGISTRY = [
     id: 'tissueRoll',
     name: '無限抽衛生紙',
     eyebrow: 'TISSUE PULL',
-    description: '捏住面紙就能抽，也能抓起軟包往旁邊甩。想換手感時，可以切換硬盒。',
+    description: '捏住面紙就能抽，也能抓起軟包往旁邊甩。想清理桌面時，點畫面右上角的重新開始圖示。',
     route: '/games/tissue-roll',
     status: 'available',
     accent: '#776047',
