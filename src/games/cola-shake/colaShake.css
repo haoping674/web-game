@@ -31,13 +31,13 @@
 }
 .cola-readout span { font-size: .77rem; font-weight: 700; color: #f4cda8; }
 .cola-readout strong { font-size: clamp(1.6rem, 4.9vw, 2.8rem); line-height: 1; letter-spacing: -.025em; }
-.cola-readout small, .cola-result-distance small { font-size: .46em; letter-spacing: 0; }
+.cola-readout small { font-size: .46em; letter-spacing: 0; }
 .cola-cap-target {
   position: absolute;
   inset: 20% auto auto 50%;
   transform: translate(-50%, -50%);
-  width: 50px;
-  height: 50px;
+  inline-size: clamp(68px, 11vw, 86px);
+  block-size: 66px;
   background: transparent;
   border: 0;
   border-radius: 12px;
@@ -49,19 +49,13 @@
 .cola-cap-target:focus-visible { outline: 3px solid #622211; outline-offset: 3px; }
 .cola-scene-error { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; color: #fff2d8; background: #392219e8; }
 .cola-console { display: grid; align-items: center; gap: 10px 24px; padding: 16px 0 7px; }
-.cola-pressure-label { display: flex; justify-content: space-between; gap: 10px; font-weight: 750; font-size: .78rem; }
-.cola-pressure-label span { font-variant-numeric: tabular-nums; }
-.cola-feedback progress { display: block; width: 100%; height: 11px; margin-block: 6px; accent-color: #a23925; }
-.cola-feedback p, .cola-motion-note, .cola-best { margin: 0; font-size: .85rem; line-height: 1.55; }
+.cola-feedback p, .cola-motion-note { margin: 0; font-size: .85rem; line-height: 1.55; }
 .cola-motion-note { grid-column: 1 / -1; }
 .cola-footer { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .cola-footer a { color: inherit; font-size: .78rem; }
-.cola-best { text-align: end; padding-block: 5px 12px; font-variant-numeric: tabular-nums; }
 .cola-stage canvas:focus-visible { outline: 2px solid #622211; outline-offset: -4px; }
-.cola-result-distance { font-variant-numeric: tabular-nums; }
 @media (max-width: 680px) {
   .cola-game { width: calc(100% - 24px); }
   .cola-readout { inset: 10px auto auto 10px; padding: 8px 9px; min-inline-size: 77px; border-radius: 10px; }
   .cola-stage { border-radius: 16px; block-size: clamp(265px, 44svh, 420px); }
-  .cola-best { text-align: start; }
 }

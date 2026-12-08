@@ -128,7 +128,7 @@ function App() {
               {pathname === '/games/reaction-time' ? (
                 <ReactionTimeGame onProgressChange={refreshStorage} platformSettingsOpen={settingsOpen} />
               ) : pathname === '/games/cola-shake' ? (
-                <ColaShakeGame globalSettings={storage.globalSettings} highScore={storage.games.colaShake.highScore} onProgressChange={refreshStorage} platformSettingsOpen={settingsOpen} />
+                <ColaShakeGame globalSettings={storage.globalSettings} platformSettingsOpen={settingsOpen} />
               ) : pathname === '/games/tissue-roll' ? (
                 <TissueRollGame globalSettings={storage.globalSettings} progress={storage.games.tissueRoll} onProgressChange={refreshStorage} platformSettingsOpen={settingsOpen} />
               ) : pathname === '/games/window-wipe' ? (

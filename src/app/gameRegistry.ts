@@ -33,7 +33,7 @@ export const GAME_REGISTRY = [
     id: 'colaShake',
     name: '可樂噴多遠',
     eyebrow: 'COLA SHAKE',
-    description: '把泡沫搖到瓶頸，再慢慢扭開。看可樂噴出幾公分，挑戰線上前十名。',
+    description: '搖一搖冰可樂，點一下瓶蓋。搖得越久，這一瓶就噴得越遠。',
     route: '/games/cola-shake',
     status: 'available',
     accent: '#a53b26',

@@ -1,19 +1,11 @@
 import * as T from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { JET_ANGLE, JET_DURATION, NOZZLE_HEIGHT, SEAL_BREAK, jetVelocity, type ColaRound } from './colaPhysics'
+import { bottleProfile, COLA_BUBBLES, INITIAL_FILL, insideRadius, makeColaLiquid, MOUTH } from './colaLiquid'
 import { adaptiveResolution } from '../../shared/immersive/adaptiveResolution'
 import type { EffectIntensity } from '../../shared/storage/appStorage'
 
 const TAU = Math.PI * 2
-const MOUTH = 0.256
-const bottleProfile = [
-  [0, 0.003], [0.026, 0.001], [0.032, 0.004], [0.034, 0.012],
-  [0.035, 0.024], [0.033, 0.035], [0.035, 0.047], [0.035, 0.06],
-  [0.033, 0.074], [0.032, 0.096], [0.033, 0.115], [0.035, 0.129],
-  [0.036, 0.154], [0.036, 0.173], [0.034, 0.184], [0.0295, 0.197],
-  [0.022, 0.213], [0.015, 0.228], [0.014, 0.238], [0.015, 0.241],
-  [0.014, MOUTH], [0.0115, MOUTH], [0.0115, 0.24],
-]
 
 function lathe(profile: number[][], segments = 96, sweep = TAU): T.LatheGeometry {
   return new T.LatheGeometry(profile.map(([radius, y]) => new T.Vector2(radius, y)), segments, 0, sweep)
@@ -77,25 +69,24 @@ function rulerTexture(): T.CanvasTexture {
 }
 
 function makeBottle(): {
-  body: T.Group; cap: T.Group; foam: T.InstancedMesh; condensation: T.InstancedMesh; liquid: T.Mesh;
+  body: T.Group; cap: T.Group; foam: T.InstancedMesh; condensation: T.InstancedMesh; liquid: ReturnType<typeof makeColaLiquid>;
 } {
   const body = new T.Group()
   body.position.y = -MOUTH
   const pet = new T.MeshPhysicalMaterial({
-    color: 0xffead3, transmission: .96, thickness: .001, roughness: .19,
-    ior: 1.42, clearcoat: 1,
+    color: 0xfff0dc, transmission: .97, thickness: .001, roughness: .10,
+    ior: 1.42, clearcoat: 1, depthWrite: false,
   })
   const shell = new T.Mesh(lathe(bottleProfile), pet)
   shell.renderOrder = 4
   body.add(shell)
-  const drink = new T.MeshPhysicalMaterial({ color: 0x210b04, roughness: .27, clearcoat: .85, envMapIntensity: .55 })
-  const liquid = new T.Mesh(lathe([[0, .007], [.028,.007], [.032,.019], [.033,.045], [.031,.085], [.033,.12], [.034,.161], [0,.161]]), drink)
-  body.add(liquid)
+  const liquid = makeColaLiquid()
+  body.add(liquid.group)
   const label = new T.Mesh(
-    new T.CylinderGeometry(.0364, .0344, .071, 96, 1, true),
+    lathe([[.0325, 0], [.0335, .020], [.0355, .043], [.0363, .058]]),
     new T.MeshPhysicalMaterial({ map: labelTexture(), roughness: .55, clearcoat: .23 }),
   )
-  label.position.y = .132
+  label.position.y = .086
   label.rotation.y = Math.PI / 2
   body.add(label)
   const neckMaterial = new T.MeshStandardMaterial({ color: 0xbba98f, roughness: .31, metalness: .22 })
@@ -127,19 +118,20 @@ function makeBottle(): {
   ring.position.y = .2377
   body.add(ring, cap)
   const foam = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), new T.MeshPhysicalMaterial({
-    color: 0xe4b477, roughness: .37, clearcoat: .22,
+    color: 0xe2b989, roughness: .52, clearcoat: .33, transparent: true, opacity: .78, depthWrite: false,
   }), 150)
   foam.frustumCulled = false
+  foam.renderOrder = 4
   const condensation = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), new T.MeshPhysicalMaterial({
-    color: 0xffd8a2, roughness: .16, metalness: .2, transparent: true, opacity: .48, depthWrite: false,
-  }), 82)
+    color: 0xffd8a2, roughness: .16, metalness: .2, transparent: true, opacity: .30, depthWrite: false,
+  }), 52)
   condensation.renderOrder = 5
   for (let index = 0; index < condensation.count; index++) {
     const theta = index * 2.39996
     const shoulder = index % 3 !== 0
     const height = shoulder ? .169 + hash(index, 4) * .052 : .025 + hash(index, 5) * .057
     const radius = height < .177 ? .0355 : T.MathUtils.lerp(.036, .017, (height - .177) / .048)
-    const size = .0005 + .00115 * hash(index, 9) ** 2
+    const size = .00043 + .00072 * hash(index, 9) ** 2
     dummy.rotation.set(0, theta, 0)
     dummy.position.set(radius * Math.sin(theta), height, radius * Math.cos(theta))
     dummy.scale.set(size, size * (1.12 + hash(index, 6)), size * .42)
@@ -238,6 +230,9 @@ export function makeColaScene(canvas: HTMLCanvasElement) {
   const color = new T.Color()
   const foamTint = new T.Color()
   const mouthFromCenter = new T.Vector3()
+  const bottleUp = new T.Vector3()
+  const cameraFacing = new T.Quaternion()
+  const inverseBottle = new T.Quaternion()
   const capProjection = new T.Vector3()
   const capCenter = { x: 0, y: 0 }
   const resolution = adaptiveResolution(Math.min(2, window.devicePixelRatio || 1))
@@ -249,6 +244,7 @@ export function makeColaScene(canvas: HTMLCanvasElement) {
   let observedImpacts = 0
   let splashes: Splash[] = []
   let needsRender = true
+  let lastRound: ColaRound | undefined
   let lastIdleRound: ColaRound | undefined
   let lastEffect: EffectIntensity | undefined
   let lastReducedMotion = false
@@ -269,10 +265,21 @@ export function makeColaScene(canvas: HTMLCanvasElement) {
   resize()
 
   function draw(round: ColaRound, dt: number, reduce: boolean, effect: EffectIntensity): void {
+    if (round !== lastRound) {
+      lastRound = round
+      framed = .35
+      launch = lift = 0
+      splashes = []
+      observedImpacts = 0
+      liquid.reset()
+      needsRender = true
+    }
     const { pose } = round
     const moving = round.held || lift > .001 || Math.hypot(pose.x, pose.y, pose.vx, pose.vy, pose.kickX, pose.kickY) > .001
-    const idle = (round.phase === 'shake' && round.pressure === 0 && round.foam < .001 && !moving)
-      || (round.phase === 'result' && round.age > round.finishedAt + 1.4 && round.foam < .001)
+    const liquidMoving = Math.hypot(pose.sloshX, pose.sloshY) > .008 || Math.abs(round.ripple) > .00012
+    const foamSettled = round.foam < .001 && round.foamDepth < .00038 && !liquid.bubblesVisible
+    const idle = (round.phase === 'shake' && !round.moving && foamSettled && !moving && !liquidMoving)
+      || (round.phase === 'result' && round.age > round.finishedAt + 1.4 && foamSettled)
     if (idle && !needsRender && lastIdleRound === round && lastEffect === effect && lastReducedMotion === reduce) return
     if (resolution.observe(dt)) resize()
     needsRender = false
@@ -306,9 +313,6 @@ export function makeColaScene(canvas: HTMLCanvasElement) {
     shadow.position.x = pivot.position.x - .13 * launch
     shadow.position.z = pivot.position.z
     shadow.material.opacity = 1 - T.MathUtils.clamp((lift + Math.max(0, pose.y) * .4) * 5, 0, .36) * looseness
-    liquid.scale.y = spraying ? Math.max(.35, 1 - round.age * 1.8 * round.launchPressure) : 1
-    liquid.rotation.x = -T.MathUtils.clamp(pose.sloshY, -1, 1) * .10 * looseness
-    liquid.rotation.z = T.MathUtils.clamp(pose.sloshX, -1, 1) * .11 * looseness
     cap.rotation.set(0, round.opening * TAU * 1.65, 0)
     cap.position.set(0, MOUTH + .003 + round.opening * .009, 0)
     if (spraying) {
@@ -316,29 +320,6 @@ export function makeColaScene(canvas: HTMLCanvasElement) {
       cap.rotation.x = reduce ? 0 : round.age * 14
     }
     cap.visible = !spraying || (!reduce && round.age < .5)
-    const leak = round.phase === 'opening' ? Math.min(1, Math.max(0, (round.opening - SEAL_BREAK) * 11)) * round.pressure : 0
-    const overflowing = Math.ceil((effect === 'full' ? 69 : 37) * leak)
-    foam.count = Math.min(150, Math.floor((effect === 'full' ? 95 : 50) * round.foam + overflowing))
-    for (let i = 0; i < foam.count; i++) {
-      const azimuth = i * 2.39996
-      const bead = hash(i, 9)
-      const leaking = i < overflowing
-      const life = (round.elapsed * (0.65 + bead) + hash(i, 4)) % 1
-      const spill = leaking && i % 4 !== 0
-      const y = leaking ? MOUTH - .006 + round.opening * .009 - life ** 1.65 * (spill ? .108 : .016) : .157 + life * .094 * Math.sqrt(round.foam)
-      const radius = leaking ? .0145 + Math.sin(life * Math.PI) * .002 + Math.max(0, .235 - y) * .5
-        : Math.min(.032, Math.max(.011, (.244 - y) * .48 + .009)) * Math.sqrt(bead)
-      dummy.position.set(radius * Math.cos(azimuth), y, radius * Math.sin(azimuth))
-      const size = (.0014 + .00225 * hash(i, 5)) * (leaking ? 1.41 : 1)
-      dummy.scale.set(size, size * (leaking ? 1.45 : .8), size)
-      dummy.rotation.set(0, 0, 0)
-      dummy.updateMatrix()
-      foam.setMatrixAt(i, dummy.matrix)
-      foam.setColorAt(i, foamTint.setHSL(.075 + .023 * bead, .61, .4 + .43 * hash(i, 8)))
-    }
-    foam.instanceMatrix.needsUpdate = true
-    if (foam.instanceColor) foam.instanceColor.needsUpdate = true
-    condensation.visible = effect !== 'off'
 
     let head = 0
     let index = 0
@@ -355,14 +336,17 @@ export function makeColaScene(canvas: HTMLCanvasElement) {
         dummy.scale.set(size + (i === 0 ? Math.min(.07, packet.vx / 125) : size * 1.1), size, size)
         dummy.updateMatrix()
         drops.setMatrixAt(index, dummy.matrix)
-        drops.setColorAt(index, color.setHSL(.052 + .065 * hash(seed, 5), .68, i === 0 ? .56 : .34 + hash(seed, 22) * .52))
+        const froth = T.MathUtils.clamp(round.foamDepth / .025, 0, 1) * Math.exp(-packet.age * 5)
+        const airy = i !== 0 && hash(seed, 27) < froth * .42
+        drops.setColorAt(index, color.setHSL(.052 + .065 * hash(seed, 5), airy ? .46 : .68,
+          airy ? .78 : i === 0 ? .56 : .34 + hash(seed, 22) * .52))
       }
     }
     jet.count = 0
     if (round.phase === 'spray' && round.age < JET_DURATION) {
       let x = 0
       let y = NOZZLE_HEIGHT
-      const force = jetVelocity(round.launchPressure, round.age)
+      const force = jetVelocity(round.launchCharge, round.age)
       for (let i = round.particles.length - 1; i >= 0 && jet.count < JET_LINKS; i--) {
         const packet = round.particles[i]
         if (packet.age > .15) break
@@ -430,9 +414,55 @@ export function makeColaScene(canvas: HTMLCanvasElement) {
     if (round.phase === 'shake') {
       camera.updateMatrixWorld()
       cap.localToWorld(capProjection.set(0, .004, 0)).project(camera)
-      capCenter.x = Math.round(T.MathUtils.clamp(capProjection.x * width / 2, 27 - width / 2, width / 2 - 27))
-      capCenter.y = Math.round(T.MathUtils.clamp((.5 - capProjection.y * .5) * height, 27, height - 27) - height * .2)
+      capCenter.x = Math.round(T.MathUtils.clamp(capProjection.x * width / 2, 34 - width / 2, width / 2 - 34))
+      capCenter.y = Math.round(T.MathUtils.clamp((.5 - capProjection.y * .5) * height, 32, height - 32) - height * .2)
     }
+    // The free surface lives in bottle coordinates, but gravity remains in world space.
+    inverseBottle.copy(pivot.quaternion).invert()
+    bottleUp.set(0, 1, 0).applyQuaternion(inverseBottle)
+    cameraFacing.multiplyQuaternions(inverseBottle, camera.quaternion)
+    const lean = Math.max(.52, bottleUp.y)
+    const fill = spraying ? T.MathUtils.lerp(INITIAL_FILL, .081,
+      T.MathUtils.clamp(round.age / JET_DURATION, 0, 1) * (.48 + round.launchCharge * .36)) : INITIAL_FILL
+    liquid.update({
+      fill,
+      slopeX: T.MathUtils.clamp(-bottleUp.x / lean + pose.sloshX * (reduce ? .76 : 1.3), -1.55, 1.55),
+      slopeZ: T.MathUtils.clamp(-bottleUp.z / lean + pose.sloshY * (reduce ? .60 : 1.1), -1.5, 1.5),
+      ripple: round.ripple,
+      flowX: round.liquidFlow.x * .0018,
+      flowZ: round.liquidFlow.y * .0018,
+      up: bottleUp,
+      face: cameraFacing,
+      dt,
+      foam: round.foam,
+      foamDepth: round.foamDepth,
+      aeration: round.aeration,
+      gasRelease: round.gasRelease,
+      shaking: !spraying && (round.moving || liquidMoving),
+      shakeTime: round.shakeTime,
+      maxBubbles: spraying || effect === 'off' ? 0 : effect === 'full' && !reduce ? COLA_BUBBLES.full : COLA_BUBBLES.reduced,
+    })
+    const leak = round.phase === 'opening' && round.opening >= SEAL_BREAK
+      ? T.MathUtils.clamp(liquid.overflow / .017, 0, 1) : 0
+    foam.count = Math.ceil((effect === 'full' ? 50 : 25) * leak)
+    for (let i = 0; i < foam.count; i++) {
+      const azimuth = i * 2.39996
+      const bead = hash(i, 9)
+      const life = (round.elapsed * (4 + bead * 1.8) + hash(i, 4)) % 1
+      const seconds = life * (.1 + bead * .045)
+      const y = MOUTH + .003 + (.04 + leak * .24) * seconds - 4.2 * seconds * seconds
+      const r = Math.max(insideRadius(y) + .0019, .0142 + seconds * (.009 + bead * .018))
+      dummy.position.set(r * Math.cos(azimuth), y, r * Math.sin(azimuth))
+      const size = (.00075 + .0021 * hash(i, 5) ** 1.6) * (1 - life * .31)
+      dummy.scale.set(size, size * (1.06 + bead * .32), size)
+      dummy.rotation.set(0, 0, 0)
+      dummy.updateMatrix()
+      foam.setMatrixAt(i, dummy.matrix)
+      foam.setColorAt(i, foamTint.setHSL(.078 + .020 * bead, .39, .57 + .24 * hash(i, 8)))
+    }
+    foam.instanceMatrix.needsUpdate = true
+    if (foam.instanceColor) foam.instanceColor.needsUpdate = true
+    condensation.visible = effect !== 'off'
     renderer.render(scene, camera)
   }
 

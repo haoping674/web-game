@@ -11,7 +11,7 @@ const HOME_TITLES = { 'zh-Hant': '免費網頁小遊戲，免下載直接玩', e
 const CHINESE_GAME_SUBTITLES: Record<GameId, string> = {
   windowWipe: '雨後刮水解壓小遊戲',
   reactionTime: '毫秒反應速度測試',
-  colaShake: '3D 搖可樂噴射挑戰',
+  colaShake: '3D 搖可樂解壓小遊戲',
   tissueRoll: '擬真 3D 盒裝面紙',
   lengthSense: '目測長度挑戰',
   shapeSense: '徒手畫圓與正多邊形遊戲',

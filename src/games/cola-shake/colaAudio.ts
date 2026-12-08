@@ -14,6 +14,7 @@ export function makeColaAudio() {
   let softTake = 0
   let strongTake = 0
   let bubbleOffset = 0
+  let lastWallHit = -Infinity
 
   function unlock(): void {
     if (!enabled || closed) return
@@ -66,13 +67,16 @@ export function makeColaAudio() {
     source.start(start, offset, sampleLength)
   }
 
-  function shake(force: number, pressure: number, direction: number): void {
+  function wallImpact(force: number, agitation: number, direction: number): void {
+    const now = context?.currentTime
+    if (now === undefined || now - lastWallHit < .073) return
+    lastWallHit = now
     const strength = Math.min(1, Math.max(0, force))
     const take = strength < .62 ? softSloshes[softTake++ % 2] : strongSloshes[strongTake++ % 2]
     const pan = direction * .10
-    play(take, .48 + strength * .44, 1, pan)
-    if (pressure > .52) {
-      const fizz = (pressure - .52) / .48
+    play(take, .27 + strength * .67, 1, pan, 0, .14 + strength * .14)
+    if (agitation > .52) {
+      const fizz = (agitation - .52) / .48
       bubbleOffset = (bubbleOffset + .29) % 1.03
       play('bubbles', fizz * (.30 + strength * .24), 1, pan * .6, bubbleOffset, .27 + strength * .08)
     }
@@ -83,12 +87,13 @@ export function makeColaAudio() {
       try { source.stop() } catch { /* Source may have just finished. */ }
     }
     playing.clear()
+    lastWallHit = -Infinity
   }
 
   return {
     unlock,
     play,
-    shake,
+    wallImpact,
     stop,
     setEnabled(value: boolean) { enabled = value; if (!value) stop() },
     dispose() { closed = true; stop(); if (context) void context.close().catch(() => {}) },

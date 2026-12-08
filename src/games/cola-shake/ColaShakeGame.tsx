@@ -1,29 +1,26 @@
 import { SceneResetButton } from '../../shared/components/SceneResetButton'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import { OverlayDialog } from '../../components/OverlayDialog'
 import { useGameActivity } from '../../hooks/useGameActivity'
 import { fixedClock } from '../../shared/immersive/fixedClock'
-import { LeaderboardPanel } from '../../shared/leaderboard/LeaderboardPanel'
-import { recordGameResult, type GlobalSettings } from '../../shared/storage/appStorage'
+import { type GlobalSettings } from '../../shared/storage/appStorage'
 import { makeColaAudio } from './colaAudio'
 import { ColaRound, SEAL_BREAK, type Phase } from './colaPhysics'
 import { makeColaScene } from './colaScene'
 import './colaShake.css'
 
 type MotionMode = 'off' | 'pending' | 'active' | 'unavailable'
-type Reading = { pressure: number; lid: number; distance: number; phase: Phase }
-type Grip = { id: number; startX: number; startY: number; anchorX: number; anchorY: number; anchorAt: number; height: number; maxX: number; offsetX: number; offsetY: number }
-const INITIAL: Reading = { pressure: 0, lid: 0, distance: 0, phase: 'shake' }
+type Reading = { moving: boolean; lid: number; distance: number; phase: Phase }
+type Grip = { id: number; startX: number; startY: number; moved: boolean; height: number; maxX: number; offsetX: number; offsetY: number }
+const INITIAL: Reading = { moving: false, lid: 0, distance: 0, phase: 'shake' }
 type Props = {
   globalSettings: GlobalSettings
-  highScore: number
-  onProgressChange: () => void
   platformSettingsOpen: boolean
 }
 
-export default function ColaShakeGame({ globalSettings, highScore, onProgressChange, platformSettingsOpen }: Props) {
+export default function ColaShakeGame({ globalSettings, platformSettingsOpen }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const capTarget = useRef<HTMLButtonElement>(null)
+  const capPress = useRef<{ id: number; x: number; y: number } | null>(null)
   const round = useRef(new ColaRound())
   const audio = useRef<ReturnType<typeof makeColaAudio> | null>(null)
   const gesture = useRef<Grip | null>(null)
@@ -31,13 +28,12 @@ export default function ColaShakeGame({ globalSettings, highScore, onProgressCha
   const [motion, setMotion] = useState<MotionMode>('off')
   const [touchDevice] = useState(() => window.matchMedia('(any-pointer: coarse)').matches)
   const [reading, setReading] = useState(INITIAL)
-  const [result, setResult] = useState(false)
   const [sceneError, setSceneError] = useState(false)
   const [sceneVersion, setSceneVersion] = useState(0)
   const pause = platformSettingsOpen
-  const live = useRef({ pause, globalSettings, onProgressChange })
-  useEffect(() => { live.current = { pause, globalSettings, onProgressChange } }, [pause, globalSettings, onProgressChange])
-  useGameActivity(reading.phase !== 'result' && (reading.pressure > 0 || reading.phase !== 'shake'))
+  const live = useRef({ pause, globalSettings })
+  useEffect(() => { live.current = { pause, globalSettings } }, [pause, globalSettings])
+  useGameActivity(reading.phase !== 'result' && (reading.moving || reading.phase !== 'shake'))
 
   useEffect(() => {
     const sound = makeColaAudio()
@@ -67,21 +63,20 @@ export default function ColaShakeGame({ globalSettings, highScore, onProgressCha
       const oldOpening = current.opening
       const oldHits = current.impacts
       current.step(dt)
+      if (current.wallImpact && (current.phase === 'shake' || current.opening < SEAL_BREAK)) {
+        audio.current?.wallImpact(current.wallImpact.strength, current.agitation, current.wallImpact.side)
+      }
       if (oldOpening === 0 && current.opening > 0) audio.current?.play('thread', .56)
       if (oldOpening < .66 && current.opening >= .66) audio.current?.play('thread', .38, 1.17)
-      if (oldOpening < SEAL_BREAK && current.opening >= SEAL_BREAK) audio.current?.play('hiss', .32 + current.pressure * .48)
+      if (oldOpening < SEAL_BREAK && current.opening >= SEAL_BREAK) audio.current?.play('hiss', .32 + current.launchCharge * .48)
       if (oldPhase === 'opening' && current.phase === 'spray') {
-        audio.current?.play('burst', .48 + current.launchPressure * .45, .94 + current.launchPressure * .07)
-        audio.current?.play('spray', .23 + current.launchPressure * .59, .94, .22)
+        audio.current?.play('burst', .48 + current.launchCharge * .45, .94 + current.launchCharge * .07)
+        audio.current?.play('spray', .23 + current.launchCharge * .59, .94, .22)
       }
       if (current.impacts !== oldHits && (oldHits === 0 || current.impacts % 11 === 0)) {
         audio.current?.play('splash', oldHits === 0 ? .63 : .32, 1 + current.lastImpact % .16, .45)
       }
-      if (oldPhase === 'spray' && current.phase === 'result') {
-        recordGameResult('colaShake', current.distance)
-        live.current.onProgressChange()
-      }
-      if (oldPhase === 'result' && current.age >= current.finishedAt + .55 && current.age - dt < current.finishedAt + .55) setResult(true)
+
     })
     const tick = (now: number) => {
       frame = 0
@@ -94,10 +89,10 @@ export default function ColaShakeGame({ globalSettings, highScore, onProgressCha
       if (!state.pause) clock.advance(dt)
       if (current.phase !== publish.phase || current.distance !== publish.distance || now - lastPublish > 75) {
         const next = {
-          pressure: Math.round(current.pressure * 100), lid: Math.round(current.opening * 100),
+          moving: current.moving, lid: Math.round(current.opening * 100),
           phase: current.phase, distance: current.distance,
         }
-        if (next.pressure !== publish.pressure || next.lid !== publish.lid || next.phase !== publish.phase || next.distance !== publish.distance) {
+        if (next.moving !== publish.moving || next.lid !== publish.lid || next.phase !== publish.phase || next.distance !== publish.distance) {
           setReading(next)
           publish = next
         }
@@ -141,11 +136,6 @@ export default function ColaShakeGame({ globalSettings, highScore, onProgressCha
     audio.current?.stop()
   }, [pause])
 
-  function playShake(force: number): void {
-    const { pose, pressure } = round.current
-    audio.current?.shake(force, pressure, pose.kickX)
-  }
-
   useEffect(() => {
     if (motion !== 'pending' && motion !== 'active') return
     let gravity: number[] | undefined
@@ -174,8 +164,7 @@ export default function ColaShakeGame({ globalSettings, highScore, onProgressCha
         })
       }
       const [x, y, z] = vector
-      const acceleration = Math.hypot(x, y, z)
-      if (acceleration >= 3.2 && round.current.shake(x, y, z)) playShake(acceleration / 12)
+      round.current.sensorMotion(x, y, z)
     }
     window.addEventListener('devicemotion', receive)
     return () => { clearTimeout(timeout); window.removeEventListener('devicemotion', receive) }
@@ -200,7 +189,7 @@ export default function ColaShakeGame({ globalSettings, highScore, onProgressCha
     const { pose } = round.current
     gesture.current = {
       id: event.pointerId, startX: event.clientX, startY: event.clientY,
-      anchorX: event.clientX, anchorY: event.clientY, anchorAt: event.timeStamp, height: clientHeight,
+      moved: false, height: clientHeight,
       maxX: Math.min(.69, Math.max(.1, clientWidth / clientHeight / 2 - .18)),
       offsetX: pose.x, offsetY: pose.y,
     }
@@ -214,16 +203,7 @@ export default function ColaShakeGame({ globalSettings, highScore, onProgressCha
     const x = grip.offsetX + (event.clientX - grip.startX) / grip.height
     const y = grip.offsetY - (event.clientY - grip.startY) / grip.height
     round.current.moveGrip(Math.max(-grip.maxX, Math.min(grip.maxX, x)), Math.max(-.13, Math.min(.105, y)))
-    const dx = event.clientX - grip.anchorX
-    const dy = grip.anchorY - event.clientY
-    const travel = Math.hypot(dx, dy)
-    if (travel < Math.max(15, grip.height * .064)) return
-    const seconds = Math.max(.025, (event.timeStamp - grip.anchorAt) / 1000)
-    const force = travel / (grip.height * seconds * 5)
-    grip.anchorX = event.clientX
-    grip.anchorY = event.clientY
-    grip.anchorAt = event.timeStamp
-    if (round.current.shake(dx, dy)) playShake(force)
+    if (Math.hypot(event.clientX - grip.startX, event.clientY - grip.startY) >= 8) grip.moved = true
   }
 
   function releaseGrip(pointerId?: number): void {
@@ -238,11 +218,11 @@ export default function ColaShakeGame({ globalSettings, highScore, onProgressCha
     const grip = gesture.current
     if (!grip || event.pointerId !== grip.id) return
     const tapped = Math.hypot(event.clientX - grip.startX, event.clientY - grip.startY) < 8
-      && grip.anchorX === grip.startX && grip.anchorY === grip.startY
+      && !grip.moved
     releaseGrip(event.pointerId)
     if (!tapped || round.current.phase !== 'shake') return
     if (touchDevice && motion === 'off' && event.pointerType === 'touch') void enableMotion()
-    if (round.current.tapShake()) playShake(.57)
+    round.current.tapShake()
   }
 
   function beginOpen(): void {
@@ -257,14 +237,13 @@ export default function ColaShakeGame({ globalSettings, highScore, onProgressCha
     releaseGrip()
     round.current = new ColaRound()
     setReading(INITIAL)
-    setResult(false)
   }
 
   const active = reading.phase === 'shake'
   const hint = reading.phase === 'opening'
-    ? reading.lid >= SEAL_BREAK * 100 ? '泡沫正從瓶蓋邊緣溢出。' : '瓶蓋正在鬆開。'
-    : reading.phase === 'spray' ? '以液滴最遠落點計分。'
-      : reading.phase === 'result' ? '本局噴射完畢。'
+    ? reading.lid >= SEAL_BREAK * 100 ? '瓶口正在洩氣。' : '瓶蓋正在鬆開。'
+    : reading.phase === 'spray' ? '液滴落地後會顯示距離。'
+      : reading.phase === 'result' ? '想再玩就點右上角重新開始。'
         : motion === 'active' ? '握住手機搖晃，準備好就點瓶蓋。'
           : touchDevice && motion === 'off' ? '拖曳瓶身，或輕點瓶身啟用實體搖晃。準備好就點瓶蓋。'
             : '拖曳瓶身搖晃，準備好就點瓶蓋。'
@@ -280,12 +259,25 @@ export default function ColaShakeGame({ globalSettings, highScore, onProgressCha
             if (event.key !== ' ' || !active || pause) return
             event.preventDefault()
             audio.current?.unlock()
-            if (round.current.tapShake()) playShake(.57)
+            round.current.tapShake()
           }} onPointerDown={dragStart} onPointerMove={dragMove}
           onPointerUp={endDrag} onPointerCancel={event => releaseGrip(event.pointerId)}
           onLostPointerCapture={event => releaseGrip(event.pointerId)} />
-        <div className="cola-readout"><span>最遠落點</span><strong>{reading.distance} <small>cm</small></strong></div>
-        {active && !sceneError && <button ref={capTarget} type="button" className="cola-cap-target" aria-label="打開瓶蓋" onClick={beginOpen} />}
+        {(reading.distance > 0 || reading.phase === 'result') && <div className="cola-readout"><span>這次噴了</span><strong>{reading.distance} <small>cm</small></strong></div>}
+        {active && !sceneError && <button ref={capTarget} type="button" className="cola-cap-target" aria-label="打開瓶蓋"
+          onPointerDown={event => {
+            if (event.button !== 0 || !event.isPrimary) return
+            capPress.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
+            event.currentTarget.setPointerCapture(event.pointerId)
+          }}
+          onPointerUp={event => {
+            const press = capPress.current
+            if (press?.id !== event.pointerId) return
+            capPress.current = null
+            if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < 14) beginOpen()
+          }}
+          onLostPointerCapture={() => { capPress.current = null }}
+          onClick={event => { if (event.detail === 0) beginOpen() }} />}
         {sceneError && <div className="cola-scene-error" role="status">3D 畫面暫時無法顯示，可點畫面右上角的重新開始圖示。</div>}
         <SceneResetButton onClick={() => {
           reset()
@@ -297,20 +289,13 @@ export default function ColaShakeGame({ globalSettings, highScore, onProgressCha
       </div>
       <div className="cola-console">
         <div className="cola-feedback">
-          <div className="cola-pressure-label"><label htmlFor="cola-pressure">氣泡壓力</label><span>{reading.pressure}%</span></div>
-          <progress id="cola-pressure" max="100" value={reading.pressure} />
           <p aria-live="polite">{hint}</p>
         </div>
         {motion === 'unavailable' && active && <p className="cola-motion-note" role="status">目前收不到動作感測資料。可以直接拖曳瓶身或點按搖晃。</p>}
       </div>
       <div className="cola-footer">
         <a href={`${import.meta.env.BASE_URL}cola-shake/credits.md`}>音效來源</a>
-        <p className="cola-best">個人最佳 <strong>{highScore} cm</strong></p>
       </div>
-      {result && <OverlayDialog label="本局結果" onClose={() => setResult(false)}>
-        <p className="eyebrow">最遠落點</p><h2 className="cola-result-distance">{reading.distance} <small>cm</small></h2>
-        <LeaderboardPanel board="cola-distance" score={reading.distance} />
-      </OverlayDialog>}
     </section>
   )
 }
