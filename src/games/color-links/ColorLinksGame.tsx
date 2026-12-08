@@ -40,6 +40,8 @@ type ColorLinksGameProps = {
   platformSettingsOpen: boolean
 }
 
+const OPENING_INSTRUCTION = '先點標示的空格，連結線上的同色塊。'
+
 function totalDirections(matches: readonly MatchGroup[]): number {
   return matches.reduce((total, match) => total + match.tiles.length, 0)
 }
@@ -99,6 +101,8 @@ export default function ColorLinksGame({
     [game.board],
   )
   const playing = game.status === 'playing'
+  const openingCell = playing && game.successfulMoves === 0 ? validMoves[0] : undefined
+  const openingMove = openingCell ? { origin: openingCell, matches: findMatchesAtCell(game.board, openingCell) } : null
   const paused = game.status === 'paused'
   useGameActivity(playing || paused)
   const timeRemaining = remainingSeconds(game.elapsedSeconds)
@@ -181,7 +185,7 @@ export default function ColorLinksGame({
     clearTransientFeedback()
     recorded.current = false
     setRoundResult(null)
-    setFeedback(translate(`在 ${COLOR_LINKS_CONFIG.timeLimitSeconds} 秒內清空所有色塊。`))
+    setFeedback(translate(OPENING_INSTRUCTION))
     dispatch({ type: 'start', now: Date.now(), board: generateBoard() })
   }
 
@@ -204,7 +208,7 @@ export default function ColorLinksGame({
     clearTransientFeedback()
     recorded.current = false
     setRoundResult(null)
-    setFeedback(translate(`新的訊號盤已就緒，倒數 ${COLOR_LINKS_CONFIG.timeLimitSeconds} 秒。`))
+    setFeedback(translate(OPENING_INSTRUCTION))
     dispatch({ type: 'restart', now: Date.now(), board: generateBoard() })
     centerBoard()
   }
@@ -318,6 +322,7 @@ export default function ColorLinksGame({
           board={game.board}
           disabled={!playing}
           invalidCell={invalidCell}
+          openingMove={openingMove}
           countdownSeconds={timeRemaining}
           effect={playing ? effect : null}
           reducedMotion={reducedMotion}

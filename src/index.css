@@ -2,6 +2,15 @@
 * { box-sizing:border-box; }
 /* Keep board dimensions steady while mobile browser toolbars expand or retract. */
 :root { --game-board-viewport-height:100vh; }
+.color-links-board { position: relative; }
+.color-opening-links { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.color-opening-links i { position: absolute; min-width: 2px; min-height: 2px; border-radius: 99px; background: #216546; box-shadow: 0 0 0 1px var(--paper); }
+.color-cell.is-color-empty.is-opening-cell { z-index: 2; border: 2px solid #216546; color: #174b34; background: #e2efd7; }
+.color-cell.is-color-tile.is-opening-match { z-index: 2; outline: 2px solid #216546; outline-offset: -1px; }
+@media (forced-colors: active) {
+  .color-opening-links i { background: CanvasText; forced-color-adjust: none; }
+  .color-cell.is-color-empty.is-opening-cell, .color-cell.is-color-tile.is-opening-match { outline: 2px solid Highlight; }
+}
 @supports (height:100svh) {
   :root { --game-board-viewport-height:100svh; }
 }

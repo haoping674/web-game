@@ -16,6 +16,7 @@ type GameBoardProps = {
   onSelectionEnd?: (rect: GridRect, sum: number, fruits?: readonly FruitParticleOrigin[]) => void
   disabled?: boolean
   hint?: GridRect | null
+  openingHint?: GridRect | null
   clearEffect?: ComboClearEffect | null
   effectLevel?: EffectLevel
   countdownSeconds?: number
@@ -38,7 +39,7 @@ function usePortraitBoard() {
   return isPortrait
 }
 
-export function GameBoard({ board, onSelectionEnd, disabled = false, hint = null, clearEffect = null, effectLevel = 'full', countdownSeconds }: GameBoardProps) {
+export function GameBoard({ board, onSelectionEnd, disabled = false, hint = null, openingHint = null, clearEffect = null, effectLevel = 'full', countdownSeconds }: GameBoardProps) {
   const countdownPhase = countdownSeconds === undefined ? undefined : getCountdownPhase(countdownSeconds, !disabled)
   const boardRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<number | null>(null)
@@ -234,7 +235,12 @@ export function GameBoard({ board, onSelectionEnd, disabled = false, hint = null
 
   const activeSelection = selection
     ? normalizeRect(selection)
-    : invalidRect ?? (keyboardStart ? normalizeRect({ start: keyboardStart, end: keyboardPoint }) : hint)
+    : invalidRect ?? (keyboardStart ? normalizeRect({ start: keyboardStart, end: keyboardPoint }) : hint ?? openingHint)
+  const describeCell = ({ row, column }: GridRect['start']) => translate('第 {row} 列第 {column} 欄')
+    .replace('{row}', String((isPortrait ? column : row) + 1))
+    .replace('{column}', String((isPortrait ? row : column) + 1))
+  const openingDescription = openingHint ? translate('建議從 {start} 框選到 {end}。')
+    .replace('{start}', describeCell(openingHint.start)).replace('{end}', describeCell(openingHint.end)) : ''
   const currentSum = activeSelection ? sumSelection(board, activeSelection) : 0
   const selectionState = currentSum === TARGET_SUM ? 'is-success' : currentSum > TARGET_SUM ? 'is-over' : ''
   const feedback = currentSum === TARGET_SUM
@@ -300,7 +306,7 @@ export function GameBoard({ board, onSelectionEnd, disabled = false, hint = null
         role="grid"
         tabIndex={disabled ? -1 : 0}
         aria-label={translate("水果數字棋盤")}
-        aria-description={translate("棋盤內單指框選；第二根手指加入會取消選取。鍵盤可按 Enter 設定矩形兩端。") }
+        aria-description={`${translate('棋盤內單指框選；第二根手指加入會取消選取。鍵盤可按 Enter 設定矩形兩端。')} ${openingDescription}`.trim()}
         aria-disabled={disabled}
         data-multi-pointer-blocked={multiPointerBlocked || undefined}
         onContextMenu={(event) => event.preventDefault()}
@@ -330,8 +336,8 @@ export function GameBoard({ board, onSelectionEnd, disabled = false, hint = null
           />
         }))}
         {activeSelection ? <>
-          <div className={`selection-overlay ${selectionState}${invalid ? ' is-invalid' : ''}${hint && activeSelection === hint ? ' is-hint' : ''}`} style={overlayStyle} />
-          <output className={`selection-sum ${selectionState}`} style={selectionSumStyle} aria-live={isDragging || activeSelection === hint || Boolean(invalidRect) ? 'off' : undefined}>
+          <div className={`selection-overlay ${selectionState}${invalid ? ' is-invalid' : ''}${activeSelection === hint ? ' is-hint' : ''}${activeSelection === openingHint ? ' is-opening-hint' : ''}`} style={overlayStyle} />
+          <output className={`selection-sum ${selectionState}`} style={selectionSumStyle} aria-live={isDragging || activeSelection === hint || activeSelection === openingHint || Boolean(invalidRect) ? 'off' : undefined}>
             <strong>{currentSum} <small>/ {TARGET_SUM}</small></strong>
             <span>{feedback}</span>
           </output>

@@ -25,6 +25,7 @@ type ColorLinksBoardProps = {
   board: ColorLinksBoard
   disabled?: boolean
   invalidCell?: CellPosition | null
+  openingMove?: Pick<ColorLinksEffect, 'origin' | 'matches'> | null
   effect?: ColorLinksEffect | null
   reducedMotion?: boolean
   countdownSeconds?: number
@@ -33,6 +34,12 @@ type ColorLinksBoardProps = {
 
 function sameCell(left: CellPosition | null | undefined, right: CellPosition): boolean {
   return left?.row === right.row && left.column === right.column
+}
+
+function boardPosition(position: CellPosition, rows: number, columns: number, portrait: boolean) {
+  const x = ((position.column + 0.5) / columns) * 100
+  const y = ((position.row + 0.5) / rows) * 100
+  return portrait ? { x: y, y: x } : { x, y }
 }
 
 function usePortraitLayout(): boolean {
@@ -61,15 +68,7 @@ function EffectLayer({ effect, rows, columns, portrait, reducedMotion }: {
   portrait: boolean
   reducedMotion: boolean
 }) {
-  const positionToPercentages = (position: CellPosition) => portrait
-    ? {
-        x: ((position.row + 0.5) / rows) * 100,
-        y: ((position.column + 0.5) / columns) * 100,
-      }
-    : {
-        x: ((position.column + 0.5) / columns) * 100,
-        y: ((position.row + 0.5) / rows) * 100,
-      }
+  const positionToPercentages = (position: CellPosition) => boardPosition(position, rows, columns, portrait)
   const origin = positionToPercentages(effect.origin)
   const originX = origin.x
   const originY = origin.y
@@ -118,6 +117,7 @@ export function ColorLinksBoard({
   board,
   disabled = false,
   invalidCell = null,
+  openingMove = null,
   effect = null,
   reducedMotion = false,
   countdownSeconds,
@@ -155,6 +155,7 @@ export function ColorLinksBoard({
   }
 
   const boardSize = `${columns} × ${rows}`
+  const openingOrigin = openingMove && boardPosition(openingMove.origin, rows, columns, portrait)
   return (
     <div
       className="color-board-frame"
@@ -193,6 +194,11 @@ export function ColorLinksBoard({
               const position = { row: rowIndex, column }
               const meta = cell === null ? null : COLOR_META[cell]
               const isInvalid = cell === null && sameCell(invalidCell, position)
+              const isOpeningCell = cell === null && sameCell(openingMove?.origin, position)
+              const isOpeningMatch = openingMove?.matches.some(({ tiles }) => tiles.some((tile) => sameCell(tile, position)))
+              const label = isEnglish()
+                ? `Row ${rowIndex + 1}, column ${column + 1}, ${meta ? translate(meta.label) + ' tile' : 'empty'}`
+                : `第 ${rowIndex + 1} 列第 ${column + 1} 欄，${meta ? `${meta.label}色塊` : '空格'}`
               return (
                 <button
                   key={`${rowIndex}-${column}`}
@@ -201,26 +207,34 @@ export function ColorLinksBoard({
                   aria-colindex={column + 1}
                   data-row={rowIndex}
                   data-column={column}
-                  aria-label={
-                    isEnglish()
-                      ? `Row ${rowIndex + 1}, column ${column + 1}, ${meta ? translate(meta.label) + ' tile' : 'empty'}`
-                      : meta
-                        ? `第 ${rowIndex + 1} 列第 ${column + 1} 欄，${meta.label}色塊`
-                        : `第 ${rowIndex + 1} 列第 ${column + 1} 欄，空格`
-                  }
-                  className={`color-cell ${cell === null ? 'is-color-empty' : `is-color-tile color-${cell}`}${isInvalid ? ' is-invalid-link' : ''}`}
+                  aria-label={label}
+                  aria-description={isOpeningCell ? translate('建議第一步') : undefined}
+                  className={`color-cell ${cell === null ? 'is-color-empty' : `is-color-tile color-${cell}`}${isInvalid ? ' is-invalid-link' : ''}${isOpeningCell ? ' is-opening-cell' : ''}${isOpeningMatch ? ' is-opening-match' : ''}`}
                   disabled={disabled || cell !== null}
                   onClick={(event) => {
                     // Touch submits on pointerup; keep keyboard/AT and mouse clicks.
                     if (event.detail === 0 || lastPointerType.current !== 'touch') onSelect?.(position)
                   }}
                 >
-                  {meta ? <span aria-hidden="true">{meta.symbol}</span> : <span className="empty-cell-dot" aria-hidden="true" />}
+                  {meta ? <span aria-hidden="true">{meta.symbol}</span> : isOpeningCell ? <span aria-hidden="true">⊙</span> : <span className="empty-cell-dot" aria-hidden="true" />}
                 </button>
               )
             })}
           </div>
         ))}
+        {openingMove && openingOrigin ? (
+          <div className="color-opening-links" aria-hidden="true">
+            {openingMove.matches.flatMap(({ tiles }) => tiles.map((tile) => {
+              const end = boardPosition(tile, rows, columns, portrait)
+              return <i key={tile.direction} style={{
+                left: `${Math.min(openingOrigin.x, end.x)}%`,
+                top: `${Math.min(openingOrigin.y, end.y)}%`,
+                width: `${Math.abs(openingOrigin.x - end.x)}%`,
+                height: `${Math.abs(openingOrigin.y - end.y)}%`,
+              }} />
+            }))}
+          </div>
+        ) : null}
       </div>
       {effect ? (
         <EffectLayer

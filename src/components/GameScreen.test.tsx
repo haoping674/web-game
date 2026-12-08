@@ -269,6 +269,21 @@ describe('playable mode HUD', () => {
 
 
 describe('automatic hints after no successful clear', () => {
+  it('shows the opening rectangle while the clock runs, then restores it on a new round', () => {
+    vi.useFakeTimers()
+    const dispatch = vi.fn<(action: GameAction) => void>()
+    const opening = { ...playingGame, combo: 0, comboDeadline: null, successfulMoves: 0, nextTickAt: Date.now() + 1_000 }
+    const { container, rerender } = render(gameScreen(opening, dispatch))
+    expect(container.querySelector('.is-opening-hint')).toBeInTheDocument()
+    expect(screen.getByRole('grid')).toHaveAccessibleDescription(/第 1 列第 1 欄.*第 1 列第 2 欄/)
+    act(() => vi.advanceTimersByTime(1_000))
+    expect(dispatch).toHaveBeenCalledWith({ type: 'tick', now: expect.any(Number) })
+    rerender(gameScreen({ ...opening, successfulMoves: 1 }, dispatch))
+    expect(container.querySelector('.is-opening-hint')).toBeNull()
+    rerender(gameScreen({ ...opening, board: [[4, 6]] }, dispatch))
+    expect(container.querySelector('.is-opening-hint')).toBeInTheDocument()
+  })
+
   it('hints after five seconds despite invalid selections and countdown ticks, without a quota', () => {
     vi.useFakeTimers()
     const dispatch = vi.fn<(action: GameAction) => void>()

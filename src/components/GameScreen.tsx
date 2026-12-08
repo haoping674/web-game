@@ -11,7 +11,8 @@ import { getRectangleCells } from '../game/selectionCalculator'
 import { playComboBreakSound, playComboSound, playInvalidSound, stopComboAudio, triggerHaptic } from '../game/soundManager'
 import type { GameSettings, GameState, GridRect } from '../game/types'
 import type { FruitParticleOrigin } from '../game/fruitParticles'
-import { findValidMove, selectHintMove } from '../game/validMoveFinder'
+import { findAllValidMoves } from '../game/boardAnalyzer'
+import { selectHintMove } from '../game/validMoveFinder'
 import type { NetworkNotice } from '../hooks/useNetworkStatus'
 import { GameBoard } from './GameBoard'
 import { ComboIndicator } from './ComboIndicator'
@@ -62,7 +63,12 @@ export function GameScreen({ game, dispatch, settings, tutorialOpen, onPause, on
   const comboModeConfig = getComboConfig(game.mode)
   const prefersReducedMotion = usePrefersReducedMotion()
   const effectLevel = resolveEffectLevel(settings, prefersReducedMotion)
-  const validMove = useMemo(() => game.status === 'playing' ? findValidMove(game.board) : null, [game.board, game.status])
+  const validMove = useMemo(() => {
+    if (game.status !== 'playing') return null
+    const moves = findAllValidMoves(game.board)
+    return (moves.find(({ fruitCount, area }) => fruitCount === 2 && area === 2) ?? moves[0])?.rect ?? null
+  }, [game.board, game.status])
+  const openingHint = interactive && game.successfulMoves === 0 ? validMove : null
   const remainingFruit = useMemo(() => game.board.flat().filter((value) => value !== null).length, [game.board])
 
   useEffect(() => {
@@ -143,12 +149,12 @@ export function GameScreen({ game, dispatch, settings, tutorialOpen, onPause, on
     // ordinary countdown ticks must not postpone automatic assistance.
     const timer = window.setInterval(() => {
       if (document.hidden) return
-      setHint(selectHintMove(game.board))
+      setHint(openingHint ?? selectHintMove(game.board))
       dispatch({ type: 'use-hint' })
       setMessage(translate('一段時間沒有成功消除，試著框選發亮的區域。'))
     }, AUTO_HINT_DELAY_MS)
     return () => window.clearInterval(timer)
-  }, [dispatch, game.board, interactive, validMove])
+  }, [dispatch, game.board, interactive, openingHint, validMove])
 
   useEffect(() => {
     const reshuffleState = `${game.successfulMoves}:${game.systemReshuffles}`
@@ -206,10 +212,10 @@ export function GameScreen({ game, dispatch, settings, tutorialOpen, onPause, on
         <button type="button" className="icon-button" aria-label={translate("暫停遊戲")} disabled={!interactive} onClick={onPause}>Ⅱ</button>
       </section>
       {game.status === 'playing' ? <>
-        <div className="board-actions"><p>{translate("連續 ")}{AUTO_HINT_DELAY_MS / 1_000}{translate(" 秒未成功消除，自動提示")}</p><span>{translate(validMove ? translate('找到可行組合') : remainingFruit >= 2 ? translate('偵測到無解，正在自動重排') : translate('剩餘水果不足以組成矩形'))}</span></div>
+        <div className="board-actions"><p>{openingHint ? translate('先拖曳框住標示的水果，湊成 10。') : <>{translate('連續 ')}{AUTO_HINT_DELAY_MS / 1_000}{translate(' 秒未成功消除，自動提示')}</>}</p><span>{translate(validMove ? translate('找到可行組合') : remainingFruit >= 2 ? translate('偵測到無解，正在自動重排') : translate('剩餘水果不足以組成矩形'))}</span></div>
         <NetworkStatusToast notice={networkNotice} inline />
         {gestureHintVisible ? <p className="mobile-gesture-hint" role="status">{translate("棋盤內單指框選，雙指可移動畫面。")}</p> : null}
-        <GameBoard board={game.board} onSelectionEnd={handleSelection} disabled={!interactive} hint={hint} clearEffect={clearEffect} effectLevel={effectLevel} countdownSeconds={game.secondsLeft} />
+        <GameBoard board={game.board} onSelectionEnd={handleSelection} disabled={!interactive} hint={hint} openingHint={openingHint} clearEffect={clearEffect} effectLevel={effectLevel} countdownSeconds={game.secondsLeft} />
         <p className="selection-status" aria-live="polite">{translate(message)}</p>
         {settings.showSelectionHelp && <p className="shortcut-tip">{translate("拖曳可框選；鍵盤可用方向鍵移動，按 Enter 設定矩形兩端。")}</p>}
       </> : paused ? <>

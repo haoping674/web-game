@@ -69,12 +69,18 @@ describe('Color Links countdown integration', () => {
 
   it('accepts a clearing move in the final second and removes the warning on early completion', () => {
     const { container } = startGame()
+    const openingCell = screen.getByRole('gridcell', { name: '第 2 列第 2 欄，空格' })
+    expect(openingCell).toHaveAccessibleDescription('建議第一步')
+    expect(container.querySelectorAll('.color-opening-links i')).toHaveLength(4)
     elapse(29)
     expect(container.querySelector('.board-countdown-badge')).toHaveTextContent('剩 1 秒')
-    fireEvent.click(screen.getByRole('gridcell', { name: '第 2 列第 2 欄，空格' }))
+    fireEvent.click(openingCell)
     expect(screen.getByRole('heading', { name: '所有訊號，都連上了。' })).toBeInTheDocument()
     expect(document.querySelector('.result-ticket-number')).toHaveTextContent('29秒')
     expect(container.querySelector('.color-board-frame')).toHaveAttribute('data-countdown-phase', 'idle')
+    expect(container.querySelector('.color-opening-links')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '再玩一次' }))
+    expect(container.querySelector('.color-opening-links')).toBeInTheDocument()
   })
 
   it.each([

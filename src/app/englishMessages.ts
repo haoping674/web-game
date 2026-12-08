@@ -1,4 +1,10 @@
 export const englishMessages: Record<string, string> = {
+  '先拖曳框住標示的水果，湊成 10。': 'Drag around the outlined fruit to make 10.',
+  '建議第一步': 'Suggested first move',
+  '第 {row} 列第 {column} 欄': 'row {row}, column {column}',
+  '建議從 {start} 框選到 {end}。': 'Start the selection at {start} and end at {end}.',
+  '先點標示的空格，連結線上的同色塊。': 'Choose the marked empty cell to link the matching tiles.',
+  '把框住的 {fruit} 沿箭頭滑動（{direction}）。': '{direction} from the outlined {fruit}.',
   "試著點按中間的空格。它會將左右兩個有相同符號的色塊連起來。": "Try the empty cell in the middle. It links the two tiles with matching symbols.",
   "點空格練習連線": "Link the matching tiles",
   "連線成功！左右兩個色塊消除了。": "Linked! The tiles on both sides cleared.",

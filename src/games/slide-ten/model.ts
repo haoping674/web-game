@@ -19,6 +19,8 @@ export type SlideState = {
   lastMove: { from: number; to: number; matched: boolean; cleared: number[]; points: number; atMs: number } | null
 }
 export const INITIAL_FRUITS = 84
+const OPENING_PAIR = { from: 1, to: 4, direction: 'right' } as const
+const DIRECTIONS: readonly Direction[] = ['up', 'down', 'left', 'right']
 
 function randomSource(seed: number) {
   let current = seed >>> 0
@@ -54,8 +56,8 @@ export function createSlideState(seed = 1): SlideState {
     const [index] = slots.splice(Math.floor(rng.next() * slots.length), 1)
     board[index!] = 1 + Math.floor(rng.next() * 9)
   }
-  board[1] = 4
-  board[4] = 6
+  board[OPENING_PAIR.from] = 4
+  board[OPENING_PAIR.to] = 6
   const planned = planArrivals(board, waveSettings(0).count, rng.seed())
   return {
     status: 'ready', board, ...planned, untilWaveMs: waveSettings(0).intervalMs,
@@ -111,6 +113,19 @@ export function slideFruit(board: SlideBoard, from: number, direction: Direction
   updated[to] = matched ? null : value
   for (const index of cleared) updated[index] = null
   return { board: updated, to, matched, moved: true, cleared }
+}
+
+export function findSlideOpeningMove(board: SlideBoard) {
+  const opening = slideFruit(board, OPENING_PAIR.from, OPENING_PAIR.direction)
+  if (opening.matched) return { from: OPENING_PAIR.from, to: opening.to, direction: OPENING_PAIR.direction }
+  for (const [from, value] of board.entries()) {
+    if (value === null) continue
+    for (const direction of DIRECTIONS) {
+      const move = slideFruit(board, from, direction)
+      if (move.matched) return { from, to: move.to, direction }
+    }
+  }
+  return null
 }
 
 function advance(state: SlideState, now: number): SlideState {

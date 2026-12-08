@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BOARD_COLUMNS, BOARD_SIZE } from '../../game/constants'
-import { INITIAL_FRUITS, waveSettings, createSlideState, screenDirection, slideFruit, slideReducer, type SlideBoard, type SlideState } from './model'
+import { INITIAL_FRUITS, waveSettings, createSlideState, findSlideOpeningMove, screenDirection, slideFruit, slideReducer, type SlideBoard, type SlideState } from './model'
 
 function emptyBoard(): SlideBoard { return Array(BOARD_SIZE).fill(null) }
 function playing(board: SlideBoard): SlideState { return { ...createSlideState(), board, status: 'playing', lastTickAt: 1000 } }
@@ -28,6 +28,18 @@ describe('Slide Ten fixed wave cadence', () => {
 })
 
 describe('Slide Ten movement', () => {
+  it('finds another valid move when the original opening lane is blocked', () => {
+    const board = emptyBoard()
+    board[1] = 4
+    board[2] = 8
+    board[4] = 6
+    const from = BOARD_COLUMNS * 2
+    board[from] = 5
+    board[from + BOARD_COLUMNS] = 5
+    expect(findSlideOpeningMove(board)).toEqual({ from, to: from + BOARD_COLUMNS, direction: 'down' })
+    expect(findSlideOpeningMove(emptyBoard())).toBeNull()
+  })
+
   it.each([
     ['right', 1], ['left', -1], ['down', BOARD_COLUMNS], ['up', -BOARD_COLUMNS],
   ] as const)('clears 5 into adjacent 2 and 3 when sliding %s', (direction, step) => {
