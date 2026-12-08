@@ -31,6 +31,16 @@ function drawTheme(ctx: CanvasRenderingContext2D, result: ArcadeShareResult) {
   drawRoundedRect(ctx, 74, 555, 932, 225, 26)
   ctx.strokeStyle = theme.accent
   ctx.lineWidth = 5
+  if (result.gameId === 'reactionTime') {
+    ctx.fillStyle = '#c2df89'
+    drawRoundedRect(ctx, 300, 607, 480, 120, 24)
+    ctx.fillStyle = '#1b321c'
+    ctx.textAlign = 'center'
+    ctx.font = `800 48px ${SANS}`
+    ctx.fillText('按！', 540, 685)
+    ctx.textAlign = 'left'
+    return
+  }
   if (result.gameId === 'lengthSense') {
     const target = result.comparison?.target ?? 1
     const actual = result.comparison?.actual ?? 1

@@ -38,6 +38,18 @@ describe('leaderboard API and actual PostgreSQL schema', () => {
     }
     expect(await store.list('fruit-classic')).toEqual([])
   })
+  it('ranks reaction milliseconds from fastest to slowest and keeps the first entry on a tie', async () => {
+    for (const score of [245, 198, 220, 255, 260, 265, 270, 275, 280, 285]) {
+      await store.submit(input(score, 'reaction-time'))
+    }
+    const tied = input(285, 'reaction-time')
+    expect(await (await handleLeaderboard(get('reaction-time', '285'), store)).json()).toMatchObject({ eligible: false, rank: 11 })
+    expect(await store.submit(tied)).toMatchObject({ accepted: false, rank: 11 })
+    const result = await (await handleLeaderboard(post(input(205, 'reaction-time')), store)).json() as LeaderboardData
+    expect(result).toMatchObject({ accepted: true, rank: 2 })
+    expect(result.entries.map(entry => entry.score)).toEqual([198, 205, 220, 245, 255, 260, 265, 270, 275, 280])
+    expect(await store.list('color-time')).toEqual([])
+  })
   it('preserves multiplier scores as history and retires their API and submission function', async () => {
     await db.query("INSERT INTO arcade_scores (board, submission_id, player_name, score) VALUES ('slide-score', $1, '舊玩家', 950)", [randomUUID()])
     await db.exec(await readFile('database/001_leaderboards.sql', 'utf8'))
@@ -61,12 +73,20 @@ describe('leaderboard API and actual PostgreSQL schema', () => {
   })
   it('upgrades the previous board constraints without losing scores, and can run twice', async () => {
     await store.submit(input(50))
-    await db.exec("ALTER TABLE arcade_scores DROP CONSTRAINT arcade_scores_board_check; ALTER TABLE arcade_scores ADD CONSTRAINT arcade_scores_board_check CHECK (board IN ('fruit-classic', 'color-time', 'color-removed', 'ashbound-souls'))")
+    await store.submit(input(8, 'color-time'))
+    await db.exec(`ALTER TABLE arcade_scores DROP CONSTRAINT arcade_scores_board_check;
+      ALTER TABLE arcade_scores ADD CONSTRAINT arcade_scores_board_check CHECK (board IN ('fruit-classic', 'color-time', 'color-removed', 'ashbound-souls'));
+      ALTER TABLE arcade_scores DROP COLUMN sort_score;
+      ALTER TABLE arcade_scores ADD COLUMN sort_score integer GENERATED ALWAYS AS (CASE WHEN board = 'color-time' THEN score ELSE -score END) STORED;
+      CREATE INDEX arcade_scores_ranking ON arcade_scores (board, sort_score, created_at, id);`)
     const migration = await readFile('database/001_leaderboards.sql', 'utf8')
     await db.exec(migration)
     await db.exec(migration)
     expect(await store.list('fruit-classic')).toMatchObject([{ score: 50 }])
+    expect(await store.list('color-time')).toMatchObject([{ score: 8 }])
     expect(await store.submit(input(500, 'slide-cleared'))).toMatchObject({ accepted: true, rank: 1 })
+    await store.submit(input(240, 'reaction-time'))
+    expect(await store.submit(input(200, 'reaction-time'))).toMatchObject({ accepted: true, rank: 1 })
   })
   it('starts empty, admits a qualifying score, and returns a public top ten', async () => {
     const empty = await handleLeaderboard(get('fruit-classic', '50'), store)

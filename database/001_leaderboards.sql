@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS arcade_scores (
   submission_id uuid NOT NULL UNIQUE,
   player_name text NOT NULL CHECK (char_length(btrim(player_name)) BETWEEN 1 AND 20),
   score integer NOT NULL,
-  sort_score integer GENERATED ALWAYS AS (CASE WHEN board = 'color-time' THEN score ELSE -score END) STORED,
+  sort_score integer GENERATED ALWAYS AS (CASE WHEN board IN ('color-time', 'reaction-time') THEN score ELSE -score END) STORED,
   created_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 -- statement-breakpoint
@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS arcade_scores (
 ALTER TABLE arcade_scores DROP CONSTRAINT IF EXISTS arcade_scores_board_check;
 -- statement-breakpoint
 ALTER TABLE arcade_scores ADD CONSTRAINT arcade_scores_board_check
-  CHECK (board IN ('fruit-classic', 'color-time', 'color-removed', 'ashbound-souls', 'slide-score', 'slide-cleared', 'cola-distance'));
+  CHECK (board IN ('fruit-classic', 'color-time', 'color-removed', 'ashbound-souls', 'slide-score', 'slide-cleared', 'cola-distance', 'reaction-time'));
 -- statement-breakpoint
 -- Replace the original ten-floor cap on existing databases as well as fresh ones.
 ALTER TABLE arcade_scores DROP CONSTRAINT IF EXISTS arcade_scores_check;
@@ -21,8 +21,23 @@ ALTER TABLE arcade_scores DROP CONSTRAINT IF EXISTS arcade_scores_check;
 ALTER TABLE arcade_scores ADD CONSTRAINT arcade_scores_check
   CHECK (CASE WHEN board = 'color-time' THEN score BETWEEN 0 AND 30
     WHEN board = 'cola-distance' THEN score BETWEEN 1 AND 575
-    WHEN board IN ('slide-score', 'slide-cleared') THEN score BETWEEN 0 AND 2147483647
+    WHEN board IN ('slide-score', 'slide-cleared', 'reaction-time') THEN score BETWEEN 0 AND 2147483647
     WHEN board = 'ashbound-souls' THEN score BETWEEN 1 AND 2147483647 ELSE score BETWEEN 0 AND 170 END);
+-- statement-breakpoint
+-- Rebuild the dependent index only on databases with the older sort expression.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_attrdef d JOIN pg_attribute a ON a.attrelid = d.adrelid AND a.attnum = d.adnum
+    WHERE d.adrelid = 'arcade_scores'::regclass AND a.attname = 'sort_score'
+      AND position('reaction-time' in pg_get_expr(d.adbin, d.adrelid)) = 0
+  ) THEN
+    ALTER TABLE arcade_scores DROP COLUMN sort_score;
+    ALTER TABLE arcade_scores ADD COLUMN sort_score integer
+      GENERATED ALWAYS AS (CASE WHEN board IN ('color-time', 'reaction-time') THEN score ELSE -score END) STORED;
+  END IF;
+END;
+$$;
 -- statement-breakpoint
 CREATE INDEX IF NOT EXISTS arcade_scores_ranking ON arcade_scores (board, sort_score, created_at, id);
 
@@ -37,18 +52,18 @@ DECLARE
   v_entries jsonb;
 BEGIN
   -- Retired Ashbound and Slide Ten multiplier scores remain as historical records.
-  IF p_board NOT IN ('fruit-classic', 'color-time', 'color-removed', 'slide-cleared', 'cola-distance') OR p_board IS NULL
+  IF p_board NOT IN ('fruit-classic', 'color-time', 'color-removed', 'slide-cleared', 'cola-distance', 'reaction-time') OR p_board IS NULL
     OR p_score IS NULL OR p_name IS NULL OR p_submission IS NULL
     OR char_length(btrim(p_name)) NOT BETWEEN 1 AND 20 OR p_name ~ '[[:cntrl:]<>]'
     OR NOT (CASE WHEN p_board = 'color-time' THEN p_score BETWEEN 0 AND 30
       WHEN p_board = 'cola-distance' THEN p_score BETWEEN 1 AND 575
-      WHEN p_board = 'slide-cleared' THEN p_score BETWEEN 0 AND 2147483647 ELSE p_score BETWEEN 0 AND 170 END)
+      WHEN p_board IN ('slide-cleared', 'reaction-time') THEN p_score BETWEEN 0 AND 2147483647 ELSE p_score BETWEEN 0 AND 170 END)
   THEN RAISE EXCEPTION 'Invalid leaderboard submission'; END IF;
 
   -- Serialize qualification + insertion per board. The following statements see
   -- committed writes after the lock under PostgreSQL's default READ COMMITTED.
   PERFORM pg_advisory_xact_lock(71023, hashtext(p_board));
-  v_sort := CASE WHEN p_board = 'color-time' THEN p_score ELSE -p_score END;
+  v_sort := CASE WHEN p_board IN ('color-time', 'reaction-time') THEN p_score ELSE -p_score END;
   SELECT * INTO v_existing FROM arcade_scores WHERE submission_id = p_submission;
   IF FOUND THEN
     IF v_existing.board <> p_board OR v_existing.score <> p_score OR v_existing.player_name <> btrim(p_name)

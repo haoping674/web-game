@@ -24,6 +24,8 @@
 .reaction-status strong { font-size: clamp(1.4rem, 5vw, 2.5rem); line-height: 1.1; }
 .reaction-status small { font-size: 0.55em; }
 .reaction-time .reaction-record { align-self: start; }
+.reaction-record-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.reaction-record-actions > button { min-block-size: 44px; }
 
 .reaction-button {
   inline-size: min(100%, 480px);

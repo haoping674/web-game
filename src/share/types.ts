@@ -13,7 +13,7 @@ export type LegacyShareResult = {
   pageUrl: string
 }
 
-export type ArcadeGameId = 'fruitSum' | 'secondSense' | 'lengthSense' | 'colorLinks' | 'slideTen'
+export type ArcadeGameId = 'fruitSum' | 'secondSense' | 'lengthSense' | 'colorLinks' | 'slideTen' | 'reactionTime'
 
 export type ArcadeShareResult = {
   kind: 'arcade'

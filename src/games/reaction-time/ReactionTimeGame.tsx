@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { ArcadeResultDialog } from '../../components/ArcadeResultDialog'
 import { useGameActivity } from '../../hooks/useGameActivity'
 import { usePageVisibilityPause } from '../../hooks/usePageVisibilityPause'
+import { reactionShareResult } from '../../share/arcadeResults'
+import type { ArcadeShareResult } from '../../share/types'
+import { LeaderboardDialog } from '../../shared/leaderboard/LeaderboardDialog'
+import { LeaderboardPanel } from '../../shared/leaderboard/LeaderboardPanel'
 import { readAppStorage, recordReactionResult } from '../../shared/storage/appStorage'
 import '../second-sense/second-sense.css'
 import './reaction-time.css'
@@ -9,7 +14,7 @@ import './reaction-time.css'
 type Round =
   | { phase: 'idle' | 'waiting' | 'early' | 'cancelled' }
   | { phase: 'signal'; signalAt: number }
-  | { phase: 'result'; elapsedMs: number; newBest: boolean }
+  | { phase: 'result'; summary: ArcadeShareResult; submissionKey: string }
 
 type Props = { onProgressChange: () => void; platformSettingsOpen: boolean }
 
@@ -23,6 +28,7 @@ function isActive(round: Round): boolean {
 
 export default function ReactionTimeGame({ onProgressChange, platformSettingsOpen }: Props) {
   const [round, setRound] = useState<Round>({ phase: 'idle' })
+  const [dialog, setDialog] = useState<'result' | 'leaderboard' | null>(null)
   const [progress, setProgress] = useState(() => readAppStorage().games.reactionTime)
   const currentRound = useRef(round)
   const timeout = useRef<number | undefined>(undefined)
@@ -80,14 +86,17 @@ export default function ReactionTimeGame({ onProgressChange, platformSettingsOpe
 
     const elapsedMs = Math.round(pressedAt - current.signalAt)
     const saved = recordReactionResult(elapsedMs)
-    showRound({ phase: 'result', elapsedMs, newBest: saved.newBest })
+    const summary = reactionShareResult(elapsedMs, saved.progress.reactionBestMs ?? elapsedMs, saved.newBest)
+    const submissionKey = `reaction-time:${summary.playedAt.getTime()}:${crypto.randomUUID?.() ?? pressedAt}`
+    showRound({ phase: 'result', summary, submissionKey })
     setProgress(saved.progress)
+    setDialog('result')
     onProgressChange()
   }, [cancelRound, clearCue, onProgressChange, platformSettingsOpen, showRound])
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
-      if (platformSettingsOpen || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
+      if (dialog || platformSettingsOpen || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
       if (event.key === 'Escape') {
         cancelRound()
         return
@@ -107,7 +116,7 @@ export default function ReactionTimeGame({ onProgressChange, platformSettingsOpe
       window.removeEventListener('keydown', handleKey)
       window.removeEventListener('orchard-arcade:settings-open', cancelRound)
     }
-  }, [activate, cancelRound, platformSettingsOpen])
+  }, [activate, cancelRound, dialog, platformSettingsOpen])
 
   const best = progress.reactionBestMs
 
@@ -134,8 +143,8 @@ export default function ReactionTimeGame({ onProgressChange, platformSettingsOpe
           >{BUTTON_TEXT[round.phase]}</button>
           <div className="reaction-status" role="status" aria-atomic="true">
             {round.phase === 'result' ? <>
-              <span>{round.newBest ? '個人新紀錄' : '本局反應時間'}</span>
-              <strong>{round.elapsedMs} <small>ms</small></strong>
+              <span>{round.summary.newBest ? '個人新紀錄' : '本局反應時間'}</span>
+              <strong>{round.summary.value} <small>{round.summary.unit}</small></strong>
             </> : round.phase === 'early' ? <><strong>太早了</strong><span>等「按！」亮起再出手。</span></>
               : round.phase === 'cancelled' ? <strong>這局已取消</strong>
               : round.phase === 'signal' ? <span className="reaction-sr-only">按！</span>
@@ -149,8 +158,20 @@ export default function ReactionTimeGame({ onProgressChange, platformSettingsOpe
           <p>毫秒數越低越快</p>
           <div className="sense-record-list"><div><span>有效挑戰</span><strong>{progress.gamesPlayed} 次</strong></div></div>
           <small>紀錄自動儲存於本機</small>
+          <div className="reaction-record-actions">
+            <button type="button" className="quiet-button" onClick={() => { cancelRound(); setDialog('leaderboard') }}>查看線上排行榜</button>
+            {round.phase === 'result' && <button type="button" className="text-button" onClick={() => setDialog('result')}>查看本局結算</button>}
+          </div>
         </section>
       </div>
+      {dialog === 'result' && round.phase === 'result' && <ArcadeResultDialog
+        result={round.summary}
+        onClose={() => setDialog(null)}
+        onReplay={() => { setDialog(null); activate(performance.now()) }}
+      >
+        <LeaderboardPanel board="reaction-time" score={round.summary.score} resultKey={round.submissionKey} />
+      </ArcadeResultDialog>}
+      {dialog === 'leaderboard' && <LeaderboardDialog initialBoard="reaction-time" onClose={() => setDialog(null)} />}
     </section>
   )
 }

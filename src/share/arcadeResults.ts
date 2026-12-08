@@ -11,13 +11,23 @@ import type { GameState } from '../game/types'
 import type { ArcadeGameId, ArcadeShareResult } from './types'
 
 function resultBase(gameId: ArcadeGameId, newBest: boolean) {
-  const locale = localeFromPath(readAppPathname())
+  const english = gameId !== 'reactionTime' && localeFromPath(readAppPathname()) === 'en'
+  const locale: ArcadeShareResult['locale'] = english ? 'en' : 'zh-Hant'
   const game = getGameDefinition(gameId)
   return {
     kind: 'arcade' as const, gameId, locale, newBest,
-    gameName: locale === 'en' ? ENGLISH_GAMES[gameId].name : game.name,
+    gameName: english ? ENGLISH_GAMES[gameId].name : game.name,
     playedAt: new Date(),
     pageUrl: SITE_ORIGIN + localizedPath(game.route, locale),
+  }
+}
+
+export function reactionShareResult(elapsedMs: number, bestMs: number, newBest: boolean): ArcadeShareResult {
+  return {
+    ...resultBase('reactionTime', newBest),
+    headline: '反應測試完成', metricLabel: '本局反應時間',
+    value: String(elapsedMs), unit: 'ms', score: elapsedMs,
+    stats: [{ label: '個人最快反應', value: `${bestMs} ms` }],
   }
 }
 

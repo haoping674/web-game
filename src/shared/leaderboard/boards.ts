@@ -7,6 +7,7 @@ export const BOARDS = {
   'color-time': { title: 'Color Links · 最快清空', unit: '秒', ascending: true, min: 0, max: 30, rule: '限時內清空才列入，秒數越少越前面（包含失誤扣秒）。' },
   'color-removed': { title: 'Color Links · 逾時消除', unit: '格', ascending: false, min: 0, max: 170, rule: '未清空的回合依消除格數排名，越多越前面。' },
   'cola-distance': { title: '可樂噴多遠 · 最遠落點', unit: 'cm', ascending: false, min: 1, max: MAX_DISTANCE_CM, rule: '依液滴的最遠落點由遠到近排名，手機和桌機共用榜單。' },
+  'reaction-time': { title: '反應力挑戰 · 最快反應', unit: 'ms', ascending: true, min: 0, max: 2147483647, rule: '依反應時間由短到長排名，手機和桌機共用榜單。' },
 } as const
 export type BoardId = keyof typeof BOARDS
 export type LeaderboardEntry = { rank: number; name: string; score: number }
