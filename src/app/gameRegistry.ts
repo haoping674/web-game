@@ -1,4 +1,4 @@
-export type GameId = 'fruitSum' | 'colorLinks' | 'sproutIsland' | 'ashbound' | 'slideTen' | 'secondSense' | 'lengthSense' | 'shapeSense' | 'tissueRoll' | 'colaShake'
+export type GameId = 'fruitSum' | 'colorLinks' | 'sproutIsland' | 'ashbound' | 'slideTen' | 'secondSense' | 'lengthSense' | 'shapeSense' | 'tissueRoll' | 'colaShake' | 'reactionTime'
 
 export type GameDefinition = {
   id: GameId
@@ -11,6 +11,15 @@ export type GameDefinition = {
 }
 
 export const GAME_REGISTRY = [
+  {
+    id: 'reactionTime',
+    name: '反應力挑戰',
+    eyebrow: 'REACTION TIME',
+    description: '等到「按！」亮起就立刻點擊、觸碰或按空白鍵。每局測一次，看你的反應有多快。',
+    route: '/games/reaction-time',
+    status: 'available',
+    accent: '#3e694c',
+  },
   {
     id: 'colaShake',
     name: '可樂噴多遠',

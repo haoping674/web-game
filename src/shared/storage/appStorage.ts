@@ -20,6 +20,7 @@ export type GameProgress = {
   lengthBestErrorBp?: number
   timingBestMs?: Partial<Record<1 | 3 | 5, number>>
   timingRandomBestMs?: number
+  reactionBestMs?: number
   scoreRule?: 'fruit-count' | 'hold-centimeters' | 'drag-centimeters'
   lengthLegacyRecord?: { highScore: number; gamesPlayed: number; lengthBestErrorBp?: number; lastPlayedAt?: string }
   shapeBestScores?: Partial<Record<ShapeId, number>>
@@ -51,6 +52,7 @@ export const DEFAULT_APP_STORAGE: AppStorage = {
     ashbound: { ...DEFAULT_PROGRESS },
     slideTen: { ...DEFAULT_PROGRESS, scoreRule: 'fruit-count' },
     secondSense: { ...DEFAULT_PROGRESS },
+    reactionTime: { ...DEFAULT_PROGRESS },
     lengthSense: { ...DEFAULT_PROGRESS },
     shapeSense: { ...DEFAULT_PROGRESS },
     tissueRoll: { ...DEFAULT_PROGRESS },
@@ -102,6 +104,14 @@ function normalizeShapeProgress(value: unknown): GameProgress {
     if (typeof score === 'number' && score >= 0 && score <= 100) shapeBestScores[id] = roundShapeScore(score)
   }
   return { ...progress, shapeBestScores, highScore: Math.max(0, ...Object.values(shapeBestScores)) }
+}
+
+function normalizeReactionProgress(value: unknown): GameProgress {
+  const progress = normalizeProgress(value)
+  const best = isRecord(value) ? value.reactionBestMs : undefined
+  return typeof best === 'number' && Number.isSafeInteger(best) && best >= 0
+    ? { ...progress, reactionBestMs: best }
+    : progress
 }
 
 function normalizeColorLinksProgress(value: unknown): GameProgress {
@@ -235,6 +245,7 @@ export function readAppStorage(storage?: Storage): AppStorage {
         ashbound: normalizeProgress(games.ashbound),
         slideTen: normalizeSlideProgress(games.slideTen),
         secondSense: normalizeTimingProgress(games.secondSense),
+        reactionTime: normalizeReactionProgress(games.reactionTime),
         lengthSense: normalizeLengthProgress(games.lengthSense),
         shapeSense: normalizeShapeProgress(games.shapeSense),
         colaShake: normalizeProgress(games.colaShake),
@@ -283,6 +294,20 @@ export function recordGameResult(gameId: GameId, score: number, storage?: Storag
       },
     },
   }, storage)
+}
+
+export function recordReactionResult(elapsedMs: number, storage?: Storage) {
+  const current = readAppStorage(storage)
+  const progress = current.games.reactionTime
+  const newBest = progress.reactionBestMs === undefined || elapsedMs < progress.reactionBestMs
+  const nextProgress = {
+    ...progress,
+    reactionBestMs: newBest ? elapsedMs : progress.reactionBestMs,
+    gamesPlayed: progress.gamesPlayed + 1,
+    lastPlayedAt: new Date().toISOString(),
+  }
+  saveAppStorage({ ...current, games: { ...current.games, reactionTime: nextProgress } }, storage)
+  return { progress: nextProgress, newBest }
 }
 
 export function recordShapeResult(shape: ShapeId, score: number, storage?: Storage): number {

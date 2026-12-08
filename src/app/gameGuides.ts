@@ -2,6 +2,13 @@ import type { GameId } from './gameRegistry.ts'
 
 export type GameGuide = { goal: string; controls: string; rules: string; scoring: string; tip: string }
 export const GAME_GUIDES: Record<GameId, GameGuide> = {
+  reactionTime: {
+    goal: '等「按！」亮起後立刻反應，挑戰自己的最快紀錄。',
+    controls: '點擊或觸碰主按鈕開始，看到訊號後按同一個位置。也可以用空白鍵。',
+    rules: '每局隨機等待一段時間，只測一次反應。搶按會結束這局，可以立刻重試。',
+    scoring: '以毫秒計算，越短越好。本機會自動保存個人最佳與有效挑戰次數。',
+    tip: '手指先放在按鈕上方，等「按！」出現再動作。比較成績時，盡量用同一個裝置與操作方式。',
+  },
   colaShake: {
     goal: '搖晃可樂，挑戰開蓋後液滴的最遠落點。',
     controls: '用滑鼠或手指抓住瓶身，往任意方向甩。也能點按搖晃，手機可啟用動作感測。搖完點一下瓶蓋或「開蓋」。',

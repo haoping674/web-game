@@ -1,0 +1,59 @@
+.reaction-time.second-sense { --sense-accent: #356346; }
+.reaction-time .sense-heading p { margin: 10px 0 0; color: var(--sense-muted); font-size: 0.875rem; }
+
+.reaction-time .reaction-panel {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 20px;
+  min-block-size: 290px;
+  padding: 24px;
+}
+
+.reaction-time .reaction-status {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 4px;
+  min-block-size: 76px;
+  color: var(--sense-ink);
+  text-align: center;
+}
+
+.reaction-status span { font-size: 0.875rem; }
+.reaction-status strong { font-size: clamp(1.4rem, 5vw, 2.5rem); line-height: 1.1; }
+.reaction-status small { font-size: 0.55em; }
+.reaction-time .reaction-record { align-self: start; }
+
+.reaction-button {
+  inline-size: min(100%, 480px);
+  min-block-size: 116px;
+  padding: 14px;
+  border: 2px solid transparent;
+  border-radius: 18px;
+  background: #36513e;
+  color: #fff9eb;
+  cursor: pointer;
+  font: inherit;
+  font-size: clamp(1.25rem, 4vw, 1.85rem);
+  font-weight: 800;
+  touch-action: manipulation;
+}
+
+.reaction-panel[data-phase='waiting'] .reaction-button { background: #715541; }
+.reaction-panel[data-phase='signal'] .reaction-button { background: #c2df89; color: #1b321c; border-color: #497035; }
+.reaction-panel[data-phase='early'] .reaction-status strong { color: #923f2d; }
+@media (hover: hover) {
+  .reaction-button:hover { box-shadow: inset 0 0 0 2px currentColor; }
+}
+.reaction-button:active { box-shadow: inset 0 0 0 4px currentColor; }
+.reaction-button:focus-visible { outline: 3px solid #2e422b; outline-offset: 4px; }
+
+.reaction-sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

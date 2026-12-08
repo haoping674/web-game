@@ -22,6 +22,7 @@ const SproutIslandGame = lazy(() => import('./games/sprout-island/SproutIslandGa
 const AshboundGame = lazy(() => import('./games/ashbound/AshboundGame'))
 const SlideTenGame = lazy(() => import('./games/slide-ten/SlideTenGame'))
 const SecondSenseGame = lazy(() => import('./games/second-sense/SecondSenseGame'))
+const ReactionTimeGame = lazy(() => import('./games/reaction-time/ReactionTimeGame'))
 const LengthSenseGame = lazy(() => import('./games/length-sense/LengthSenseGame'))
 const ShapeSenseGame = lazy(() => import('./games/shape-sense/ShapeSenseGame'))
 const TissueRollGame = lazy(() => import('./games/tissue-roll/TissueRollGame'))
@@ -123,7 +124,9 @@ function App() {
           <AppHeader compact onHome={returnHome} onSettings={openSettings} />
           <RouteErrorBoundary key={fullPathname} onHome={returnHome}>
             <Suspense fallback={<RouteLoading />}>
-              {pathname === '/games/cola-shake' ? (
+              {pathname === '/games/reaction-time' ? (
+                <ReactionTimeGame onProgressChange={refreshStorage} platformSettingsOpen={settingsOpen} />
+              ) : pathname === '/games/cola-shake' ? (
                 <ColaShakeGame globalSettings={storage.globalSettings} highScore={storage.games.colaShake.highScore} onProgressChange={refreshStorage} platformSettingsOpen={settingsOpen} />
               ) : pathname === '/games/tissue-roll' ? (
                 <TissueRollGame globalSettings={storage.globalSettings} progress={storage.games.tissueRoll} onProgressChange={refreshStorage} platformSettingsOpen={settingsOpen} />
