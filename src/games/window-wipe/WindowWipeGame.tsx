@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useGameActivity } from '../../hooks/useGameActivity'
 import type { GlobalSettings } from '../../shared/storage/appStorage'
 import { createWindowAudio } from './windowAudio'
-import { createWindowScene } from './windowScene'
+import { clamp, stoppedStroke, type Point } from './windowPhysics'
+import { createWindowScene, SWEEPS } from './windowScene'
 import './window-wipe.css'
 
 type Controls = {
@@ -70,15 +71,21 @@ export default function WindowWipeGame({ globalSettings, platformSettingsOpen }:
       <header className="window-heading">
         <div><p className="eyebrow">解解壓</p><h1 id="window-title">把玻璃刮乾淨</h1></div>
       </header>
-      <p className="window-instructions">按住玻璃拖曳，引導清潔液沿刀口滑走。</p>
+      <p className="window-instructions" id="window-help">拖曳刮刀，或輕點玻璃往下刮一條。</p>
       <div className="window-frame">
         <div className="window-pane" data-holding={holding}>
-          <canvas ref={canvas} tabIndex={loaded ? 0 : -1} aria-label="玻璃，按空白鍵刮一條"
+          <canvas ref={canvas} role="button" tabIndex={loaded ? 0 : -1} aria-label="刮玻璃"
+            aria-disabled={!loaded} aria-describedby="window-help window-keys"
+            onClick={event => { if (loaded && !platformSettingsOpen && event.detail === 0) sweep() }}
             onKeyDown={event => {
-              if (event.key !== ' ' || platformSettingsOpen) return
-              event.preventDefault()
-              sweep()
+              if (!loaded || platformSettingsOpen) return
+              if (event.key === ' ') event.preventDefault()
+              if (event.key === 'Enter' && !event.repeat) sweep()
+            }}
+            onKeyUp={event => {
+              if (loaded && !platformSettingsOpen && event.key === ' ') sweep()
             }} />
+          <span className="window-status" id="window-keys">按空白鍵或 Enter 從左到右逐條刮。</span>
           {!loaded && (
             <div className="window-loading" role="status">
               <p>{failed ? '窗景載入失敗，可點畫面右上角的重新開始圖示。' : '正在載入窗景…'}</p>
@@ -113,6 +120,9 @@ function setup(
   let previous = 0
   let audibleUntil = 0
   let automaticRow = 0
+  let automatic: { from: Point; to: Point; start: number } | undefined
+  let tap: Point | undefined
+  let motion = false
   let visible = true
 
   function queueFrame(): void {
@@ -121,35 +131,65 @@ function setup(
 
   function render(now: number): void {
     frame = 0
+    if (automatic) {
+      const { from, to, start } = automatic
+      const t = motion ? clamp((now - start) / 490, 0, 1) : 1
+      const contact = scene.move({ x: from.x, y: from.y + (to.y - from.y) * t * (2 - t) }, now)
+      audio.drag({ ...contact, speed: contact.speed * bounds.width / 720 }, from.x / 360 - 1, scene.clarity)
+      if (t >= 1) {
+        automatic = undefined
+        scene.end()
+        audibleUntil = now + (motion ? 45 : 220)
+      }
+    }
     const keepGoing = scene.tick(previous ? (now - previous) / 1000 : 0, now)
+    audio.drip(scene.drainSound())
     previous = now
     scene.draw()
     if (audibleUntil && now >= audibleUntil) {
       audibleUntil = 0
-      audio.drag(0, 0, 0)
+      audio.drag(stoppedStroke, 0)
     }
-    if (keepGoing || audibleUntil) queueFrame()
+    if (keepGoing || audibleUntil || automatic) queueFrame()
     else previous = 0
   }
 
+  function autoSweep(from: Point, to: Point): void {
+    const start = performance.now()
+    automatic = { from, to, start }
+    scene.start(from, start, true)
+    queueFrame()
+  }
+
   function release(event?: PointerEvent): void {
-    if (pointer === undefined || (event && event.pointerId !== pointer)) return
+    if (event && event.pointerId !== pointer) return
+    if (automatic) {
+      automatic = undefined
+      scene.end()
+    }
     const released = pointer
     pointer = undefined
-    if (surface.hasPointerCapture(released)) surface.releasePointerCapture(released)
-    setHolding(false)
-    scene.end()
-    if (event?.type === 'pointerup' && event.pointerType !== 'mouse') audio.unlock()
-    audio.drag(0, 0, 0)
+    if (released !== undefined) {
+      if (surface.hasPointerCapture(released)) surface.releasePointerCapture(released)
+      setHolding(false)
+      scene.end()
+      if (event?.type === 'pointerup') {
+        if (event.pointerType !== 'mouse') audio.unlock()
+        if (tap) autoSweep(tap, { x: tap.x, y: scene.sweepPoint(0, 1).y })
+      }
+    }
+    tap = undefined
+    audio.drag(stoppedStroke, 0)
     audibleUntil = 0
     queueFrame()
   }
 
   function syncSettings(): void {
     const { globalSettings: settings, platformSettingsOpen } = getConfig()
-    scene.setMotion(!preference.matches && !settings.reducedMotion && settings.effectIntensity === 'full')
-    audio.setEnabled(visible && !document.hidden && settings.soundEnabled && !platformSettingsOpen)
+    motion = !preference.matches && !settings.reducedMotion && settings.effectIntensity === 'full'
+    scene.setMotion(motion)
     if (platformSettingsOpen) release()
+    audio.setEnabled(visible && !document.hidden && settings.soundEnabled && !platformSettingsOpen)
     queueFrame()
   }
 
@@ -162,26 +202,42 @@ function setup(
 
   function down(event: PointerEvent): void {
     if (event.button !== 0 || !event.isPrimary || pointer !== undefined || getConfig().platformSettingsOpen) return
+    if (automatic) release()
     bounds = surface.getBoundingClientRect()
     pointer = event.pointerId
     surface.setPointerCapture(pointer)
     setHolding(true)
     audio.unlock()
     audio.tap(0.12)
-    scene.start(scene.point(event.clientX, event.clientY, bounds), event.timeStamp)
+    tap = pointerPoint(event)
+    scene.start(tap, event.timeStamp)
     queueFrame()
+  }
+
+  function pointerPoint(event: PointerEvent): Point {
+    // Show the lip above the fingertip, easing the offset away at both edges.
+    const y = clamp((event.clientY - bounds.top) / bounds.height, 0, 1)
+    const lift = event.pointerType === 'touch' ? 27 * Math.min(1, y * 6, (1 - y) * 6) : 0
+    return scene.point(event.clientX, event.clientY - lift, bounds)
   }
 
   function move(event: PointerEvent): void {
     if (event.pointerId !== pointer) return
     const samples = event.getCoalescedEvents?.() ?? []
+    let contact = stoppedStroke
+    let slip = 0
     for (const sample of samples.length ? samples : [event]) {
-      const point = scene.point(sample.clientX, sample.clientY, bounds)
+      const point = pointerPoint(sample)
+      if (tap && Math.hypot(tap.x - point.x, tap.y - point.y) * bounds.width < 3 * 720) continue
+      tap = undefined
       const feedback = scene.move(point, sample.timeStamp)
       if (feedback.edge) audio.tap(Math.min(0.44, feedback.speed / 2200))
-      audio.drag(feedback.speed * bounds.width / 720, feedback.wetness, 2 * (sample.clientX - bounds.left) / bounds.width - 1)
+      contact = feedback
+      slip = Math.max(slip, feedback.slip)
     }
-    audibleUntil = performance.now() + 105
+    audio.drag({ ...contact, slip, speed: contact.speed * bounds.width / 720 },
+      2 * (event.clientX - bounds.left) / bounds.width - 1, scene.clarity)
+    audibleUntil = performance.now() + 58
     queueFrame()
   }
 
@@ -192,7 +248,7 @@ function setup(
       frame = 0
       previous = 0
       audibleUntil = 0
-      audio.drag(0, 0, 0)
+      audio.drag(stoppedStroke, 0)
     }
     syncSettings()
   }
@@ -225,13 +281,11 @@ function setup(
       queueFrame()
     },
     sweep() {
+      if (automatic) scene.move(automatic.to, performance.now())
       release()
       audio.unlock()
-      const wetness = scene.automaticSweep(automaticRow, performance.now())
-      automaticRow = (automaticRow + 1) % 7
-      audio.drag(245, wetness, 2 * automaticRow / 7 - 1)
-      audibleUntil = performance.now() + 230
-      queueFrame()
+      autoSweep(scene.sweepPoint(automaticRow, 0), scene.sweepPoint(automaticRow, 1))
+      automaticRow = (automaticRow + 1) % SWEEPS
     },
   }
   resize()

@@ -4,8 +4,8 @@ export type GameGuide = { goal: string; controls: string; rules: string; scoring
 export const GAME_GUIDES: Record<GameId, GameGuide> = {
   windowWipe: {
     goal: '用刮刀推開玻璃上的清潔液，慢慢看清雨後的小院。',
-    controls: '用手指或滑鼠在玻璃上按住拖曳，刀身會隨移動方向轉動。聚焦玻璃後按空白鍵也能刮一條。',
-    rules: '清潔液沿著刀口流向兩側，在玻璃上留下細液痕。按遊玩畫面右上角的重新開始圖示可重新塗上清潔液。',
+    controls: '拖曳時刮刀會跟著轉向。輕點玻璃可以從該處往下刮。用鍵盤聚焦玻璃後，按空白鍵或 Enter 就能從左到右逐條刮。',
+    rules: '清潔液順著刀口流向兩端，聚成水珠後沿玻璃滑下。回頭刮過水痕也能把水帶走。按右上角的重新開始圖示可重新塗上清潔液。',
     scoring: '沒有計時、分數和排名。每次開啟遊戲，玻璃都會重新塗上清潔液。',
     tip: '先慢慢刮開一條，再往回刮過半乾的地方，聽聽兩次的聲音有什麼差別。',
   },

@@ -11,6 +11,7 @@
   justify-content: space-between;
   gap: 8px 24px;
   flex-wrap: wrap;
+  padding-top: 8px;
 }
 
 .window-heading h1 {
@@ -37,28 +38,30 @@
   --frame-width: clamp(10px, 1.7vw, 19px);
   padding: var(--frame-width);
   padding-bottom: calc(var(--frame-width) + 5px);
-  border: 1px solid #4d5e4a;
+  border: 1px solid #243f34;
   border-radius: 14px;
-  background: repeating-linear-gradient(4deg, #b9af8330 0 1px, transparent 1px 6px),
-    linear-gradient(128deg, #657662 4%, #3b5148 38%, #293f38 78%, #405849);
-  box-shadow: inset 0 1px 1px #ebf1ce8c, inset 0 -3px 4px #10251995, 0 10px 23px #293d2929;
+  background:
+    linear-gradient(130deg, #e9fad638, transparent 29%, #081e192e 60%, transparent),
+    linear-gradient(to bottom, #466555, #25493e var(--frame-width), #19352f calc(100% - var(--frame-width)), #486353);
+  box-shadow: inset 0 2px 2px #ebf1ce7d, inset 0 -3px 3px #10251995, 0 10px 23px #293d2929;
 }
 
 .window-pane {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  height: clamp(340px, 57vh, 660px);
+  height: clamp(340px, 61vh, 680px);
   border-radius: 4px;
   outline: 1px solid #172e25;
   background: #7d997a;
-  box-shadow: 0 0 0 2px #162a2585;
+  box-shadow: 0 0 0 2px #162a25, 0 0 0 3px #d1c58461, 0 2px 2px 2px #bde0c047;
 }
 
 .window-pane::after {
   position: absolute;
   inset: 0;
-  box-shadow: inset 0 0 9px #13281c73, inset 1px 1px 0 #f4fff485;
+  background: linear-gradient(123deg, #ffffff16, transparent 30%, transparent 63%, #ebffff0a 64%, transparent 81%);
+  box-shadow: inset 0 3px 12px #13281c70, inset 1px 1px 0 #f4fff485;
   content: '';
   pointer-events: none;
 }
@@ -94,8 +97,9 @@
 }
 
 .window-pane canvas:focus-visible {
-  outline: 2px solid #f3ffee;
-  outline-offset: -4px;
+  outline: 3px solid #f3ffee;
+  outline-offset: -5px;
+  box-shadow: inset 0 0 0 7px #113a32;
 }
 
 .window-status {
@@ -113,6 +117,6 @@
   }
 
   .window-pane {
-    height: clamp(290px, 55svh, 540px);
+    height: clamp(290px, 62svh, min(590px, 148vw));
   }
 }
