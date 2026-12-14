@@ -6,7 +6,7 @@ import { useGamePauseShortcut } from '../../hooks/useGamePauseShortcut'
 import { fixedClock } from '../../shared/immersive/fixedClock'
 import { addPaperProgress, type GameProgress, type GlobalSettings } from '../../shared/storage/appStorage'
 import { FLOOR, PaperPhysics } from './paperPhysics'
-import { DEFAULT_TISSUE, isSoftPack, TISSUE_BRANDS } from './tissueBox'
+import { DEFAULT_TISSUE, HARD_BOXES, isSoftPack, SOFT_PACKS, TISSUE_BRANDS, type TissueBrand } from './tissueBox'
 import { createTissueAudio } from './tissueAudio'
 import { createTissueScene } from './tissueScene'
 import './tissueRoll.css'
@@ -18,7 +18,7 @@ type Props = {
   onProgressChange: () => void
 }
 
-type Controls = { pull: (fast: boolean) => void; reset: () => void; configure: () => void }
+type Controls = { pull: (fast: boolean) => void; reset: () => void; changeBrand: (brand: TissueBrand) => void; configure: () => void }
 
 const easterEggs = [
   { sheets: 7, line: '第七張：今天的煩惱，也從盒裡抽走了。' },
@@ -33,6 +33,7 @@ export default function TissueRollGame({ globalSettings, platformSettingsOpen, p
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [generation, setGeneration] = useState(0)
   const [holding, setHolding] = useState(false)
+  const [brand, setBrand] = useState<TissueBrand>(DEFAULT_TISSUE)
   const [active, setActive] = useState(false)
   const [notice, setNotice] = useState('')
   const [liveLength, setLiveLength] = useState(0)
@@ -43,9 +44,9 @@ export default function TissueRollGame({ globalSettings, platformSettingsOpen, p
 
   const config = useEffectEvent(() => ({
     sound: globalSettings.soundEnabled, blocked,
-    rumble: !globalSettings.reducedMotion && globalSettings.effectIntensity === 'full'
-      && !matchMedia('(prefers-reduced-motion: reduce)').matches,
+    fullEffects: !globalSettings.reducedMotion && globalSettings.effectIntensity === 'full',
   }))
+  const selectedBrand = useEffectEvent(() => brand)
   const save = useEffectEvent((millimeters: number, sheets: number, announce: boolean) => {
     const record = addPaperProgress(millimeters, sheets).games.tissueRoll
     onProgressChange()
@@ -61,22 +62,32 @@ export default function TissueRollGame({ globalSettings, platformSettingsOpen, p
     if (!host) return
     let uncommittedSheets = 0
     let committedLength = 0
-    const initialBrand = DEFAULT_TISSUE
+    const initialBrand = selectedBrand()
+    const lowMotion = matchMedia('(prefers-reduced-motion: reduce)')
     const audio = createTissueAudio()
     const physics: PaperPhysics = new PaperPhysics({
       draw: (strength, x, z) => {
         uncommittedSheets += 1
-        audio.draw(strength, x, z)
-        if (config().rumble && typeof navigator.vibrate === 'function') navigator.vibrate(Math.min(18, 7 + Math.round(strength * 2)))
+        audio.draw(strength, x, z, physics.boxMotion.soft)
+        if (config().fullEffects && !lowMotion.matches && typeof navigator.vibrate === 'function') navigator.vibrate(Math.min(18, 7 + Math.round(strength * 2)))
       },
       impact: (strength, x, z, surface) => audio.impact(strength, x, z, surface, physics.boxMotion.soft),
+      slide: audio.slide,
       land: audio.land,
       brush: audio.brush,
+      tear(x, z) {
+        audio.tear(x, z)
+        setNotice('撕下了一角，剩下的面紙還能接著抽。')
+      },
+      crumple(x, z) {
+        audio.crumple(x, z)
+        setNotice('揉成了一顆紙球。')
+      },
     })
     physics.boxMotion.soft = isSoftPack(initialBrand)
     let scene: ReturnType<typeof createTissueScene>
     try {
-      scene = createTissueScene(host, physics, initialBrand)
+      scene = createTissueScene(host, physics, initialBrand, wake)
       scene.render(0)
     } catch (error) {
       console.warn('Tissue Roll 3D initialization failed', error)
@@ -88,19 +99,22 @@ export default function TissueRollGame({ globalSettings, platformSettingsOpen, p
     let previous = 0
     let lastRefresh = 0
     let lastSave = 0
-    let lastInput = -Infinity
-    let lastDraw = -Infinity
+    let lastInput = performance.now() - 650
+    let economyUntil = 0
     let frame = 0
     let pointer: number | null = null
     let paperTap: { x: number; y: number; time: number } | null = null
     let hidden = document.hidden
     let offscreen = false
     let failed = false
-    let needsDraw = true
     let isActive = false
     let priorBoxX = physics.box.x
     let priorBoxZ = physics.box.z
     const clock = fixedClock((dt) => physics.step(dt))
+
+    function wake() {
+      if (!frame && !hidden && !offscreen && !failed && !config().blocked) frame = requestAnimationFrame(tick)
+    }
 
     function flush(announce = true) {
       const distance = Math.round(physics.produced * 100)
@@ -125,7 +139,7 @@ export default function TissueRollGame({ globalSettings, platformSettingsOpen, p
       if (event.button !== 0 || !event.isPrimary || pointer !== null || config().blocked || failed) return
       const now = performance.now()
       audio.unlock()
-      const grabbed = scene.grab(event.clientX, event.clientY, now)
+      const grabbed = scene.grab(event.clientX, event.clientY, now, event.pointerType === 'touch')
       if (!grabbed) return
       const source = physics.grip?.point.position ?? physics.box
       audio.grab(grabbed === 'box' && physics.boxMotion.soft ? 'soft-pack' : grabbed, source.x, source.z)
@@ -134,6 +148,7 @@ export default function TissueRollGame({ globalSettings, platformSettingsOpen, p
       if (grabbed === 'paper') paperTap = { x: event.clientX, y: event.clientY, time: now }
       setHolding(true)
       lastInput = now
+      wake()
     }
 
     function move(event: PointerEvent) {
@@ -158,15 +173,27 @@ export default function TissueRollGame({ globalSettings, platformSettingsOpen, p
       if (tap) physics.pull(false)
     }
 
-    function visibility() {
-      hidden = document.hidden
+    function configure() {
+      const settings = config()
+      const stopped = hidden || offscreen || failed || settings.blocked
+      cancelAnimationFrame(frame)
+      frame = 0
       previous = 0
       clock.reset()
-      if (hidden) {
-        flush()
+      if (stopped) {
         release()
+        flush()
+        isActive = false
+        setActive(false)
+      } else {
+        wake()
       }
-      audio.configure(config().sound, hidden || config().blocked || failed)
+      audio.configure(settings.sound, stopped)
+    }
+
+    function visibility() {
+      hidden = document.hidden
+      configure()
     }
 
     function contextLost(event: Event) {
@@ -181,26 +208,17 @@ export default function TissueRollGame({ globalSettings, platformSettingsOpen, p
     }
 
     function tick(now: number) {
-      frame = requestAnimationFrame(tick)
+      frame = 0
       const dt = previous ? (now - previous) / 1000 : 0
       previous = now
       const settings = config()
-      const skipped = offscreen && pointer === null && now - lastInput > 2400
-      if (hidden || settings.blocked || failed || skipped) {
-        if (skipped) {
-          clock.reset()
-          if (isActive) {
-            isActive = false
-            setActive(false)
-          }
-        }
-        audio.configure(settings.sound, true)
-        return
-      }
-      audio.configure(settings.sound, false)
-      clock.advance(dt)
+      if (hidden || settings.blocked || failed || offscreen) return
+      if (dt > 0.024) economyUntil = now + 1200
+      physics.economy = now < economyUntil
+      physics.gentle = lowMotion.matches || !settings.fullEffects
+      clock.advance(physics.economy ? Math.min(dt, 1 / 40) : dt)
       if (pointer !== null && !physics.grip && !physics.boxMotion.grabbed) release()
-      const interacting = pointer !== null || now - lastInput < 2400 || physics.speed > 0.12
+      const interacting = pointer !== null || now - lastInput < 950 || !!physics.grip || physics.speed > 0.01
         || physics.boxMotion.moving || physics.offcuts.some((piece) => piece.awake > 0)
       if (interacting !== isActive) {
         isActive = interacting
@@ -214,9 +232,6 @@ export default function TissueRollGame({ globalSettings, platformSettingsOpen, p
       priorBoxZ = box.z
       const loose = grip?.piece
       audio.tick({
-        feed: physics.speed,
-        tension: physics.tension,
-        film: physics.lipDeflection,
         x: source.x,
         z: source.z,
         loose: loose && grip ? grip.point.position.distanceTo(grip.point.previous) * 120 : 0,
@@ -225,18 +240,19 @@ export default function TissueRollGame({ globalSettings, platformSettingsOpen, p
         boxX: box.x,
         boxZ: box.z,
       })
-      if (interacting || needsDraw || now - lastDraw >= 250) {
-        scene.render(interacting ? Math.min(0.075, dt) : 0, settings.rumble)
-        lastDraw = now
-        needsDraw = false
-      }
-      if ((uncommittedSheets || now - lastSave > 1600) && !hidden) {
+      scene.render(Math.min(0.075, dt), !physics.gentle)
+      if (uncommittedSheets || !interacting || now - lastSave > 1600) {
         lastSave = now
         flush()
       }
       if (now - lastRefresh > 125) {
         lastRefresh = now
         if (interacting) setLiveLength(Math.round(physics.produced * 100) - committedLength)
+      }
+      if (interacting) wake()
+      else {
+        previous = 0
+        clock.reset()
       }
     }
 
@@ -246,28 +262,34 @@ export default function TissueRollGame({ globalSettings, platformSettingsOpen, p
         audio.unlock()
         physics.pull(fast)
         lastInput = performance.now()
+        wake()
       },
       reset() {
         if (config().blocked || failed) return
         release()
         flush()
-        physics.offcuts = []
+        physics.clearTable()
         physics.replaceBox()
         clock.reset()
-        needsDraw = true
+        lastInput = performance.now()
+        wake()
         setLiveLength(0)
         setNotice('已重置桌面與面紙。')
       },
-      configure() {
-        const settings = config()
-        previous = 0
+      changeBrand(nextBrand) {
+        if (config().blocked || failed) return
+        release()
+        flush()
+        scene.changeBrand(nextBrand)
+        physics.boxMotion.soft = isSoftPack(nextBrand)
+        physics.replaceBox()
         clock.reset()
-        if (settings.blocked) {
-          release()
-          flush()
-        }
-        audio.configure(settings.sound, hidden || settings.blocked || failed)
+        lastInput = performance.now()
+        wake()
+        setBrand(nextBrand)
+        setNotice(`已換上${TISSUE_BRANDS[nextBrand]}。`)
       },
+      configure,
     }
     setStatus('ready')
     controls.current.configure()
@@ -279,7 +301,10 @@ export default function TissueRollGame({ globalSettings, platformSettingsOpen, p
     scene.canvas.addEventListener('webglcontextlost', contextLost)
     document.addEventListener('visibilitychange', visibility)
     function visibilitySkipped(event: Event) {
-      if ('skipped' in event) offscreen = event.skipped === true
+      if ('skipped' in event) {
+        offscreen = event.skipped === true
+        configure()
+      }
     }
     let viewportObserver: IntersectionObserver | undefined
     if ('ContentVisibilityAutoStateChangeEvent' in window) {
@@ -287,11 +312,12 @@ export default function TissueRollGame({ globalSettings, platformSettingsOpen, p
     } else if (typeof IntersectionObserver === 'function') {
       viewportObserver = new IntersectionObserver(([entry]) => {
         offscreen = !entry?.isIntersecting
+        configure()
       }, { rootMargin: '120px' })
       viewportObserver.observe(host)
     }
-    frame = requestAnimationFrame(tick)
     return () => {
+      failed = true
       cancelAnimationFrame(frame)
       flush(false)
       host.removeEventListener('pointerdown', down)
@@ -320,7 +346,9 @@ export default function TissueRollGame({ globalSettings, platformSettingsOpen, p
         <div><p className="eyebrow">解解壓</p><h1 id="tissue-title">無限抽衛生紙</h1></div>
       </header>
       <div className="tissue-frame">
-        <div ref={stage} className={`tissue-stage${holding ? ' is-holding' : ''}`} aria-label={`木桌上的${TISSUE_BRANDS[DEFAULT_TISSUE]}面紙，空白鍵抽紙`} role="group"
+        <div ref={stage} className={`tissue-stage${holding ? ' is-holding' : ''}`} role="group"
+          aria-label={`木桌上的${TISSUE_BRANDS[brand]}面紙，空白鍵或 Enter 抽紙，加按 Shift 快抽`}
+          aria-describedby="tissue-help" aria-keyshortcuts="Space Enter Shift+Space Shift+Enter"
           tabIndex={disabled ? -1 : 0} onKeyDown={(event) => {
             if (event.key !== ' ' && event.key !== 'Enter') return
             event.preventDefault()
@@ -328,6 +356,23 @@ export default function TissueRollGame({ globalSettings, platformSettingsOpen, p
           }} />
         {status === 'loading' && <p className="tissue-message" role="status">正在準備面紙…</p>}
         {status === 'failed' && <p className="tissue-message" role="alert">目前無法開啟 3D 場景。請確認 WebGL 2 可用，再點畫面右上角的重新開始圖示。</p>}
+        <label className="immersive-reset tissue-package-picker" title={TISSUE_BRANDS[brand]}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" width="20" height="20">
+            <path d="m3 8 9-4 9 4-9 4-9-4Zm0 0v9l9 4 9-4V8m-9 4v9" stroke="currentColor" strokeWidth="1.65"
+              strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <select aria-label="切換面紙包裝" value={brand} disabled={disabled} onChange={event => {
+            const next = event.currentTarget.value
+            if (Object.hasOwn(TISSUE_BRANDS, next)) controls.current?.changeBrand(next as TissueBrand)
+          }}>
+            <optgroup label="軟包">
+              {Object.entries(SOFT_PACKS).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </optgroup>
+            <optgroup label="硬盒">
+              {Object.entries(HARD_BOXES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </optgroup>
+          </select>
+        </label>
         <SceneResetButton disabled={status === 'loading' || blocked} onClick={() => {
           if (status === 'failed') {
             setStatus('loading')
@@ -336,8 +381,10 @@ export default function TissueRollGame({ globalSettings, platformSettingsOpen, p
         }} />
       </div>
       <div className="tissue-console">
-        <div className="tissue-instructions"><p>點一下輕抽，按住可拉紙。桌上的紙和包裝也能拖動。</p><p className="tissue-record">累積抽出 <strong>{progress.paperSheets ?? 0} 張</strong><span aria-hidden="true"> · </span>拉出 <strong>{meters.toFixed(2)} 公尺</strong></p></div>
-
+        <div className="tissue-instructions">
+          <p id="tissue-help">點一下輕抽，往上拉就能抽出整張。用力斜扯紙角可撕開，長按散紙能揉成團。</p>
+          <p className="tissue-record">累積抽出 <strong>{progress.paperSheets ?? 0} 張</strong><span aria-hidden="true"> · </span>拉出 <strong>{meters.toFixed(2)} 公尺</strong></p>
+        </div>
       </div>
       <p className="tissue-notice" aria-live="polite">{notice}</p>
       {paused && !platformSettingsOpen && (

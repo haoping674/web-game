@@ -10,6 +10,56 @@ function setup() {
 }
 
 describe('boxed tissue interaction', () => {
+  it('releases a quick pull more sharply than a slow pull while leaving the next sheet ready', () => {
+    function drawAt(pace: number) {
+      const { model, draws, advance } = setup()
+      const column = 7
+      const row = model.rows.length - 1
+      const start = model.rows[row].points[column].position.clone()
+      const target = start.clone()
+      expect(model.grab(row, column, start)).toBe(true)
+      for (let tick = 1; tick <= 300 && draws.length === 0; tick++) {
+        target.y = start.y + Math.min(2.2, tick * pace / 120)
+        model.move(target)
+        advance(1)
+      }
+      expect(draws).toHaveLength(1)
+      expect(model.grip?.piece).toBe(model.offcuts[0])
+      const next = model.rows.at(-1)!.points[column].position
+      expect(next.y).toBeGreaterThan(FLOOR + BOX_HEIGHT + model.box.lift + 0.14)
+      model.release()
+      expect(model.grab(model.rows.length - 1, column, next)).toBe(true)
+      expect(model.grip?.piece).toBeUndefined()
+      return draws[0]
+    }
+    expect(drawAt(8)).toBeGreaterThan(drawAt(1.3) + 0.7)
+  })
+
+  it('lets a soft pack lift under a pull and reports one impact when it touches down', () => {
+    const pull = new Vector3(1.5, 5, 0)
+    const compare = (soft: boolean) => {
+      const { model: { boxMotion } } = setup()
+      boxMotion.soft = soft
+      for (let frame = 0; frame < 24; frame++) boxMotion.update(1 / 120, pull, 0.15)
+      const pose = { ...boxMotion.pose }
+      const impacts: number[] = []
+      const unloaded = new Vector3()
+      for (let frame = 0; frame < 48; frame++) {
+        const impact = boxMotion.update(1 / 120, unloaded, 0)
+        if (impact > 0) impacts.push(impact)
+      }
+      expect(boxMotion.pose.lift).toBe(0)
+      return { pose, impacts }
+    }
+    const soft = compare(true)
+    const hard = compare(false)
+    expect(soft.pose.lift).toBeGreaterThan(0.025)
+    expect(soft.impacts).toHaveLength(1)
+    expect(hard.pose.lift).toBe(0)
+    expect(hard.pose.x).toBeGreaterThan(0.025)
+    expect(hard.impacts).toHaveLength(0)
+  })
+
   it('keeps an extended half-sheet stable when the hand stops moving', () => {
     const { model, draws, advance } = setup()
     const row = model.rows.length - 1
@@ -117,6 +167,37 @@ describe('boxed tissue interaction', () => {
     expect(model.offcuts[0].age).toBeGreaterThan(0)
   })
 
+  it('retains more than seven sheets and archives older settled shapes without dropping the live stack', () => {
+    const { model, draws, advance } = setup()
+    model.pull(true)
+    advance(500)
+    const settled = model.offcuts[0]
+    expect(settled.awake).toBe(0)
+    for (let i = 0; i < 31; i++) {
+      const rows = settled.rows.map(row => ({
+        id: row.id,
+        points: row.points.map(point => ({ position: point.position.clone(), previous: point.previous.clone() })),
+      }))
+      model.offcuts.push({ ...settled, rows, bounds: settled.bounds.clone() })
+    }
+    for (let i = 0; i < 3; i++) {
+      model.pull(true)
+      advance(110)
+    }
+    expect(draws).toHaveLength(4)
+    expect(model.offcuts).toHaveLength(32)
+    expect(model.archived.length).toBeGreaterThan(0)
+    expect(model.archived.every(piece => piece.awake === 0)).toBe(true)
+    const [piece] = model.offcuts
+    const tip = piece.rows.at(-1)!.points[7].position
+    expect(model.grab(piece.rows.length - 1, 7, tip, piece)).toBe(true)
+    expect(piece.awake).toBeGreaterThan(0)
+    model.release()
+    model.clearTable()
+    expect(model.offcuts).toHaveLength(0)
+    expect(model.archived).toHaveLength(0)
+  })
+
   it('wakes a settled sheet for another grab, retains its folds, and releases it without feeding new paper', () => {
     const { model, draws, advance } = setup()
     model.pull(true)
@@ -160,7 +241,7 @@ describe('boxed tissue interaction', () => {
       advance(185)
     }
     expect(draws).toHaveLength(9)
-    expect(model.offcuts).toHaveLength(7)
+    expect(model.offcuts).toHaveLength(9)
     for (const row of [...model.rows, ...model.offcuts.flatMap((offcut) => offcut.rows)]) {
       for (const { position } of row.points) {
         expect(position.toArray().every(Number.isFinite)).toBe(true)

@@ -18,5 +18,7 @@ export const LIP_HALF_LENGTH = SLOT_HALF_LENGTH - 0.058
 export const LIP_HALF_DEPTH = SLOT_HALF_DEPTH * 0.44
 
 export type PaperPoint = { position: Vector3; previous: Vector3 }
-export type PaperRow = { id: number; points: PaperPoint[] }
-export type CartonPose = { x: number; z: number; yaw: number; lift: number }
+// A torn row keeps its original material coordinates. No invisible vertices are
+// left behind to snag another sheet or intercept a pointer.
+export type PaperRow = { id: number; points: PaperPoint[]; start?: number }
+export type CartonPose = { x: number; z: number; yaw: number; lift: number; sag: number }

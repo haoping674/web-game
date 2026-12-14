@@ -3,7 +3,6 @@ type Pickup = 'box' | 'soft-pack' | 'paper' | 'loose-paper'
 type Take = { offset: number; energy: number }
 type Sample = { buffer: AudioBuffer; takes: Take[]; peak: number; last: Take | undefined }
 type Motion = {
-  feed: number; tension: number; film: number
   x: number; z: number
   loose: number; onDesk: boolean
   boxSlide: number; boxX: number; boxZ: number
@@ -14,29 +13,32 @@ const secondary: Recording[] = ['paper-desk', 'box-drop', 'box-tap']
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 const vary = (center: number, spread: number) => center + (Math.random() * 2 - 1) * spread
 
+// Start times in the local CC0 recordings. Leave out the box knock at 5.5s
+// in draw.mp3 and the microphone rumble around 1s in slide.mp3.
+const starts: Record<Recording, number[]> = {
+  slide: [6.20, 6.315, 6.55, 3.70, 9.575, 2.35, 2.53, 0.625, 6.97],
+  draw: [0.337, 1.585, 3.135, 4.63, 5.068],
+  fibers: [0.038, 0.13, 0.245, 0.33],
+  handling: [0.146, 0.255, 0.365, 0.53, 0.63, 0.8],
+  'paper-desk': [0.265, 0.37, 0.55, 1.38, 1.72, 1.84],
+  'box-drop': [0.98, 3.54, 5.94, 8.39, 11.96],
+  'box-tap': [0.88, 1.87, 2.17, 4.64],
+}
+
 function analyze(buffer: AudioBuffer, name: Recording): Sample {
   const audio = buffer.getChannelData(0)
-  const width = Math.max(1, Math.floor(buffer.sampleRate * 0.012))
-  const energy = new Float32Array(Math.ceil(audio.length / width))
+  const width = Math.round(buffer.sampleRate * 0.105)
   let peak = 0
-  for (let start = 0, frame = 0; start < audio.length; start += width, frame++) {
+  const takes = starts[name].filter(offset => offset < buffer.duration).map(offset => {
     let sum = 0
+    const start = Math.floor(offset * buffer.sampleRate)
     const end = Math.min(start + width, audio.length)
     for (let i = start; i < end; i += 2) sum += audio[i] * audio[i]
-    energy[frame] = Math.sqrt(2 * sum / (end - start))
-    peak = Math.max(peak, energy[frame])
-  }
-
-  const takes: Take[] = []
-  const impacts = name === 'box-tap' || name === 'box-drop' || name === 'draw'
-  for (let i = 1; i < energy.length - 5; i++) {
-    const level = energy[i]
-    if (level < peak * 0.13 || level < energy[i - 1] || level <= energy[i + 1]) continue
-    const offset = Math.max(0, (i - (impacts ? 2 : 1)) * width / buffer.sampleRate)
-    if (offset - (takes.at(-1)?.offset ?? -1) < (impacts ? 0.16 : 0.068)) continue
-    takes.push({ offset, energy: level })
-  }
-  if (!takes.length) takes.push({ offset: 0, energy: peak })
+    const energy = Math.sqrt(2 * sum / (end - start))
+    peak = Math.max(peak, energy)
+    return { offset, energy }
+  })
+  if (!takes.length) takes.push({ offset: 0, energy: 0.1 })
   return { buffer, takes, peak, last: undefined }
 }
 
@@ -80,19 +82,28 @@ export function createTissueAudio() {
       const buffer = await audio.decodeAudioData(data)
       if (alive) samples.set(name, analyze(buffer, name))
       flushPickup()
-    }).catch(() => undefined)
+    }).catch(() => undefined).finally(() => {
+      decoding.delete(name)
+      requests.delete(name)
+    })
   }
 
   function unlock() {
     if (!alive || !enabled || paused || unlocking || !('AudioContext' in window)) return
     if (!context) {
-      const audio = new AudioContext({ latencyHint: 'interactive' })
+      let audio: AudioContext
+      try {
+        audio = new AudioContext({ latencyHint: 'interactive' })
+      } catch {
+        return
+      }
       context = audio
       master = audio.createGain()
-      master.gain.value = 0.78
+      master.gain.value = 0.9
       const limiter = audio.createDynamicsCompressor()
-      limiter.threshold.value = -20
-      limiter.ratio.value = 4
+      limiter.threshold.value = -15
+      limiter.knee.value = 10
+      limiter.ratio.value = 6
       limiter.attack.value = 0.003
       limiter.release.value = 0.09
       master.connect(limiter).connect(audio.destination)
@@ -105,8 +116,8 @@ export function createTissueAudio() {
       wall.type = 'lowpass'
       wall.frequency.value = 2600
       reflection.connect(delay).connect(wall).connect(master)
-      for (const name of [...primary, ...secondary]) decode(name, audio)
     }
+    for (const name of [...primary, ...secondary]) decode(name, context)
     if (context.state === 'running') return
     unlocking = true
     void context.resume().then(flushPickup).catch(() => undefined).finally(() => { unlocking = false })
@@ -133,14 +144,16 @@ export function createTissueAudio() {
     const now = audio.currentTime + delay
     const playTime = duration / rate
     const distance = clamp(0.88 + z * 0.16, 0.56, 1)
-    const gain = level * distance * clamp(0.13 / Math.max(peak, 0.025), 0.60, 2.8)
+    // Match the short excerpt being played. The desk recording is much
+    // quieter than the wrapper and the cardboard taps.
+    const gain = level * distance * clamp(0.112 / Math.max(0.0015, take.energy * 0.72 + peak * 0.28), 0.09, 56)
     tone.type = 'lowpass'
     tone.frequency.value = cutoff * (0.76 + distance * 0.24)
     source.buffer = buffer
     source.playbackRate.value = rate
     pan.pan.value = Math.tanh(x * 0.72) * 0.63
     envelope.gain.setValueAtTime(0, now)
-    envelope.gain.linearRampToValueAtTime(gain, now + Math.min(0.005, playTime * 0.16))
+    envelope.gain.linearRampToValueAtTime(gain, now + Math.min(name === 'slide' ? 0.024 : 0.005, playTime * 0.18))
     envelope.gain.setValueAtTime(gain, now + playTime * 0.53)
     envelope.gain.linearRampToValueAtTime(0, now + playTime)
     source.connect(tone).connect(envelope).connect(pan).connect(master)
@@ -177,8 +190,10 @@ export function createTissueAudio() {
       paused = stopped
       if (!sound || stopped) pendingPickup = undefined
       if (!changed) return
-      if (sound && !stopped && 'AudioContext' in window) for (const name of primary) void request(name)
-      if (context && master) master.gain.setTargetAtTime(sound && !stopped ? 0.78 : 0, context.currentTime, 0.014)
+      if (sound && !stopped && 'AudioContext' in window) {
+        for (const name of primary) if (!samples.has(name)) void request(name)
+      }
+      if (context && master) master.gain.setTargetAtTime(sound && !stopped ? 0.9 : 0, context.currentTime, 0.014)
     },
     grab(kind: Pickup, x: number, z: number) {
       if (context && enabled && !paused && !pickUp(kind, x, z)) {
@@ -188,22 +203,22 @@ export function createTissueAudio() {
     release(x: number, z: number) {
       play('handling', 0.085, x, z, vary(0.86, 0.07), 0.067, 4300, 0, 0.2)
     },
+    slide(speed: number, friction: number, x: number, z: number) {
+      if (!enabled || paused || context?.state !== 'running') return
+      const now = context.currentTime
+      const pace = clamp(speed / 5, 0, 1)
+      const strain = clamp(friction / 1.4, 0, 1)
+      if (now >= nextSlip && play('slide', 0.165 + Math.sqrt(pace) * 0.23 + strain * 0.05, x, z,
+        vary(0.8 + pace * 0.34, 0.035), 0.171 - pace * 0.044, 4200 + pace * 4400, 0, 0.16 + pace * 0.65)) {
+        nextSlip = now + vary(0.116 - pace * 0.05, 0.009)
+      }
+      if (strain > 0.47 && now >= nextFiber && play('fibers', 0.038 + strain * 0.077, x, z,
+        vary(0.83 + pace * 0.21, 0.04), 0.092, 3800 + pace * 3600, 0, strain)) nextFiber = now + 0.15
+    },
     tick(motion: Motion) {
       if (!enabled || paused || context?.state !== 'running') return
-      const { feed, tension, film, x, z, loose, onDesk, boxSlide, boxX, boxZ } = motion
+      const { x, z, loose, onDesk, boxSlide, boxX, boxZ } = motion
       const now = context.currentTime
-      const pace = clamp(feed / 5, 0, 1)
-      if (feed > 0.075 && now >= nextSlip) {
-        nextSlip = now + vary(0.132 - pace * 0.068, 0.009)
-        play('slide', 0.066 + Math.sqrt(pace) * 0.20, x, z, vary(0.82 + pace * 0.38, 0.055),
-          0.125 - pace * 0.025, 3800 + pace * 4400, 0, 0.28 + pace * 0.50)
-      }
-      const strain = clamp(tension * 0.19 + Math.abs(film) * 12, 0, 1)
-      if (feed > 0.11 && strain > 0.13 && now >= nextFiber) {
-        nextFiber = now + vary(0.24 - strain * 0.12, 0.026)
-        play('fibers', 0.030 + strain * 0.10, x, z, vary(0.91 + strain * 0.19, 0.095),
-          0.084, 4500 + strain * 4600, 0, 0.40 + strain * 0.49)
-      }
       if (loose > 0.32 && now >= nextLoose) {
         const speed = clamp(loose / 5, 0, 1)
         nextLoose = now + vary(0.19 - speed * 0.09, 0.016)
@@ -216,11 +231,21 @@ export function createTissueAudio() {
         play('paper-desk', 0.04 + speed * 0.08, boxX, boxZ, vary(0.56 + speed * 0.11, 0.04), 0.136, 2200)
       }
     },
-    draw(strength: number, x: number, z: number) {
+    draw(strength: number, x: number, z: number, soft: boolean) {
       const force = clamp(strength / 6, 0, 1)
-      play('draw', 0.25 + force * 0.21, x, z, vary(0.88 + force * 0.24, 0.06), 0.20, 5900 + force * 2900, 0, 0.32 + force * 0.65)
-      play('fibers', 0.050 + force * 0.11, x, z, vary(0.88 + force * 0.25, 0.08), 0.09, 7900, 0.012, force)
-      play('handling', 0.044 + force * 0.084, x, z, vary(0.86 + force * 0.14, 0.09), 0.14, 5100, 0.048, 0.37)
+      play('draw', 0.32 + force * 0.46, x, z, vary(0.85 + force * 0.34, 0.035),
+        0.205, (soft ? 4700 : 5500) + force * 4600, 0, 0.24 + force * 0.69)
+      if (force > 0.65) play('fibers', force * 0.23, x, z, vary(1.17, 0.045), 0.103, 9200, 0.005, force)
+      // The following fold rustles just after the leading sheet clears the lip.
+      play('slide', 0.095 + force * 0.06, x, z, vary(0.91, 0.04), 0.13, 5300, 0.078, 0.23)
+    },
+    tear(x: number, z: number) {
+      play('fibers', 0.57, x, z, vary(1.16, 0.045), 0.29, 10400, 0, 0.65)
+      play('handling', 0.22, x, z, 1.08, 0.11, 8300, 0.07)
+    },
+    crumple(x: number, z: number) {
+      play('handling', 0.4, x, z, vary(1.01, 0.06), 0.46, 8800, 0, 0.74)
+      play('handling', 0.25, x, z, vary(0.88, 0.04), 0.24, 6200, 0.15, 0.36)
     },
     brush(strength: number, x: number, z: number) {
       if (!context || context.currentTime < nextBrush) return
@@ -231,8 +256,8 @@ export function createTissueAudio() {
     land(strength: number, x: number, z: number) {
       if (!context || context.currentTime < nextLand) return
       const force = clamp(strength / 6, 0, 1)
-      if (play('paper-desk', 0.078 + force * 0.115, x, z, vary(0.83 + force * 0.16, 0.09),
-        0.13, 3450 + force * 1300, 0, 0.24 + force * 0.48)) nextLand = context.currentTime + 0.14
+      if (play('paper-desk', 0.06 + force * 0.092, x, z, vary(0.79 + force * 0.14, 0.07),
+        0.17, 2950 + force * 1300, 0, 0.24 + force * 0.48)) nextLand = context.currentTime + 0.14
     },
     clear(count: number, x: number, z: number) {
       if (count <= 0) return
@@ -244,9 +269,13 @@ export function createTissueAudio() {
       if (!context || context.currentTime < nextImpact) return
       const force = clamp(strength / 7, 0, 1)
       if (soft) {
-        if (play('paper-desk', 0.10 + force * 0.20, x, z, vary(0.66, 0.06), 0.139, 3000, 0, 0.39 + force * 0.25)) {
-          nextImpact = context.currentTime + 0.10
-          play('handling', 0.06 + force * 0.10, x, z, vary(0.88, 0.06), 0.097, 5700, 0.018, 0.39)
+        const level = 0.09 + Math.sqrt(force) * 0.3
+        const bump = play(surface === 'table' ? 'box-drop' : 'box-tap', level, x, z,
+          vary(.73, .06), .15, surface === 'table' ? 1700 : 2450, 0, .37 + force * .42)
+          || play('paper-desk', level, x, z, vary(.67, .05), .14, 2750, 0, .4 + force * .3)
+        if (bump) {
+          nextImpact = context.currentTime + .085
+          play('handling', .09 + force * .11, x, z, vary(.92, .06), .09, 5300, .015, .39)
         }
         return
       }

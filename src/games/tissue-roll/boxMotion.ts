@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
+import { BOX_HEIGHT, type CartonPose } from './tissueDimensions'
 
 type Bounds = { x: number; lift: number }
-type Pose = { x: number; z: number; yaw: number; lift: number }
 type Hold = { offset: Vector3; sample: Vector3; time: number }
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
@@ -11,7 +11,9 @@ export class BoxMotion {
   soft = false
   landing = 0
   impactSurface: 'table' | 'edge' = 'table'
-  readonly pose: Pose = { x: 0, z: 0, yaw: 0, lift: 0 }
+  readonly pose: CartonPose = { x: 0, z: 0, yaw: 0, lift: 0, sag: 0 }
+  private drawn = 0
+  private refillDelay = 0
   private readonly velocity = new Vector3()
   private readonly gestureVelocity = new Vector3()
   private readonly delta = new Vector3()
@@ -23,12 +25,37 @@ export class BoxMotion {
   private restZ = 0
   private restYaw = 0
   private spin = 0
+  private slideTime = 0
 
   get grabbed() { return this.hold !== null }
-  get moving() { return this.rolling }
+  get tossed() { return this.rolling }
+  get moving() {
+    return this.rolling || this.refillDelay > 0 || this.pose.sag !== this.targetSag
+      || Math.abs(this.pose.x) > this.bounds.x
+  }
+
+  private get targetSag() { return this.soft ? this.drawn * BOX_HEIGHT * 0.032 : 0 }
+
+  dispense() {
+    if (!this.soft) return
+    if (++this.drawn === 12) this.refillDelay = 0.38
+  }
+
+  private settlePack(dt: number) {
+    if (this.refillDelay > 0) {
+      this.refillDelay = Math.max(0, this.refillDelay - dt)
+      if (!this.refillDelay) this.drawn -= 12
+    }
+    const remaining = this.targetSag - this.pose.sag
+    if (Math.abs(remaining) < 0.00015) this.pose.sag = this.targetSag
+    else this.pose.sag += remaining * (1 - Math.exp(-dt * (remaining > 0 ? 17 : 6.8)))
+  }
 
   setBounds(bounds: Bounds) {
     this.bounds = bounds
+    // Keep a sleeping pack reachable after rotating to a narrower screen.
+    // The next physics step will move the attached folds with the pack.
+    this.restX = clamp(this.restX, -bounds.x, bounds.x)
   }
 
   grab(hit: Vector3, now: number) {
@@ -76,12 +103,14 @@ export class BoxMotion {
     this.rolling = false
     this.landing = 0
     this.velocity.set(0, 0, 0)
-    this.spin = 0
+    this.spin = this.slideTime = 0
     this.restX = this.restZ = this.restYaw = 0
-    Object.assign(this.pose, { x: 0, z: 0, yaw: 0, lift: 0 })
+    this.drawn = this.refillDelay = 0
+    Object.assign(this.pose, { x: 0, z: 0, yaw: 0, lift: 0, sag: 0 })
   }
 
   update(dt: number, load: Vector3, lever: number): number {
+    this.settlePack(dt)
     const box = this.pose
     const vel = this.velocity
     const { x: side, lift: ceiling } = this.bounds
@@ -105,8 +134,21 @@ export class BoxMotion {
       return 0
     }
     if (!this.rolling) {
+      const wasAirborne = box.lift > 0
       const horizontal = Math.hypot(load.x, load.z)
-      const stick = box.lift > 0.001 ? 0.26 : 0.77
+      // Static friction catches the wrapper after the tug. Letting the old
+      // spring creep towards its origin kept waking every sheet it touched.
+      if (horizontal > 0.01) this.slideTime = 0.36
+      else if (this.slideTime > 0) {
+        this.slideTime -= dt
+        if (this.slideTime <= 0) {
+          this.restX = box.x
+          this.restZ = box.z
+          this.restYaw = box.yaw
+          vel.x = vel.z = this.spin = 0
+        }
+      }
+      const stick = wasAirborne ? 0.26 : this.soft ? 0.98 : 0.77
       const slip = Math.max(0, horizontal - stick) / Math.max(horizontal, 0.01)
       vel.x += (load.x * slip * 8.5 - vel.x * 8.2 - (box.x - this.restX) * 2.1) * dt
       vel.z += (load.z * slip * 7.5 - vel.z * 8.2 - (box.z - this.restZ) * 2.1) * dt
@@ -114,9 +156,20 @@ export class BoxMotion {
       box.z = clamp(box.z + vel.z * dt, -0.72, 0.56)
       this.spin += ((load.z * lever - load.x * 0.25) * slip * 6 - this.spin * 8 - (box.yaw - this.restYaw) * 2.5) * dt
       box.yaw = clamp(box.yaw + this.spin * dt, this.restYaw - 0.32, this.restYaw + 0.32)
-      vel.y += (Math.max(0, load.y - 3.4) * 9.1 - 18 - vel.y * 10) * dt
-      box.lift = clamp(box.lift + vel.y * dt, 0, 0.096)
-      if (box.lift === 0 && vel.y < 0) vel.y = 0
+      const liftThreshold = this.soft ? 3.0 : 7.0
+      const liftLimit = this.soft ? 0.064 : 0.039
+      vel.y += ((load.y - liftThreshold) * (this.soft ? 7.0 : 4.2) - vel.y * 10) * dt
+      box.lift = clamp(box.lift + vel.y * dt, 0, liftLimit)
+      if (box.lift === liftLimit) vel.y = Math.min(0, vel.y)
+      if (box.lift === 0 && vel.y < 0) {
+        const impact = -vel.y
+        vel.y = 0
+        if (wasAirborne && impact > 0.48) {
+          this.impactSurface = 'table'
+          if (this.soft) this.landing = Math.min(0.48, impact * 0.36)
+          return impact
+        }
+      }
       return 0
     }
 

@@ -42,7 +42,7 @@ export const GAME_REGISTRY = [
     id: 'tissueRoll',
     name: '無限抽衛生紙',
     eyebrow: 'TISSUE PULL',
-    description: '捏住面紙就能抽，也能抓起軟包往旁邊甩。想清理桌面時，點畫面右上角的重新開始圖示。',
+    description: '輕輕抽、快速甩，聽面紙滑出開口的沙沙聲。也可以撕個小角，把桌上的紙揉成團。',
     route: '/games/tissue-roll',
     status: 'available',
     accent: '#776047',

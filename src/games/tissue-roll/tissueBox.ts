@@ -20,7 +20,7 @@ export const isSoftPack = (brand: TissueBrand): brand is SoftTissueBrand => Obje
 type TissuePackage = {
   root: Group
   maps: CanvasTexture[]
-  flexFilm: (deflection: number, tension: number, grip: Vector3 | null, landing: number) => void
+  flexFilm: (deflection: number, tension: number, grip: Vector3 | null, landing: number, sag: number) => void
 }
 
 type Face = 'front' | 'top' | 'side' | 'back'
@@ -251,6 +251,7 @@ function createSoftPack(brand: SoftTissueBrand): TissuePackage {
     normals.setXYZ(i, normal.x, normal.y, normal.z)
   }
   const rest = Float32Array.from(position.array)
+  const restNormals = Float32Array.from(normals.array)
   const body = new Mesh(skin, [side, side, opening, side, film, film])
   body.castShadow = body.receiveShadow = true
   root.add(body)
@@ -283,13 +284,16 @@ function createSoftPack(brand: SoftTissueBrand): TissuePackage {
   let lastLanding = -1
   let lastTension = -1
   let lastDeflection = -1
-  function flexFilm(deflection: number, tension: number, grip: Vector3 | null, landing: number) {
+  let lastSag = -1
+  function flexFilm(deflection: number, tension: number, grip: Vector3 | null, landing: number, sag: number) {
     const movedGrip = grip && grasp.distanceToSquared(grip) > 0.00001
     if (grip) grasp.copy(grip)
     pressure += ((grip ? 1 : 0) - pressure) * 0.29
     if (pressure < 0.004) pressure = 0
     if (Math.abs(lastPressure - pressure) < 0.004 && Math.abs(lastLanding - landing) < 0.004
-      && Math.abs(lastTension - tension) < 0.04 && Math.abs(lastDeflection - deflection) < 0.001 && !movedGrip) return
+      && Math.abs(lastTension - tension) < 0.04 && Math.abs(lastDeflection - deflection) < 0.001
+      && Math.abs(lastSag - sag) < 0.001 && !movedGrip) return
+    lastSag = sag
     lastPressure = pressure
     lastLanding = landing
     lastTension = tension
@@ -304,11 +308,20 @@ function createSoftPack(brand: SoftTissueBrand): TissuePackage {
       const lip = Math.max(0, 1 - Math.abs(z) / 0.27) * Math.max(0, 1 - Math.abs(x) / 0.87)
         * Math.max(0, (y - 0.52) / 0.21)
       const compression = Math.max(0, 1 - y / BOX_HEIGHT) * landing * 0.065
-      position.setXYZ(i, x - normals.getX(i) * pinch + x * compression,
-        y * (1 - landing * 0.072) - normals.getY(i) * pinch - draw * lip,
-        z - normals.getZ(i) * pinch + z * compression)
+      // Slack in the side film gathers at the heat seals as the stack falls.
+      const nx = restNormals[i * 3]
+      const ny = restNormals[i * 3 + 1]
+      const nz = restNormals[i * 3 + 2]
+      const slack = sag * Math.sin(Math.PI * y / BOX_HEIGHT) * (0.18 + Math.abs(x) / half.x)
+      const phase = y * 23 + 1.1 * Math.sin(x * 7 + z * 5)
+      const fold = slack * (0.048 + Math.sin(phase) * 0.092) - pinch
+      position.setXYZ(i, x + nx * fold + x * compression,
+        y * (1 - landing * 0.072) - ny * pinch - draw * lip,
+        z + nz * fold + z * compression)
+      normals.setXYZ(i, nx, ny - slack * Math.cos(phase) * 0.85, nz)
     }
     position.needsUpdate = true
+    normals.needsUpdate = true
   }
   return { root, maps: [front, top], flexFilm }
 }
