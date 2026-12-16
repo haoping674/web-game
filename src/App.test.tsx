@@ -175,7 +175,21 @@ describe('platform routing and lazy game lifecycle', () => {
     fireEvent.click(screen.getByRole('button', { name: '開始 芽芽小島' }))
     expect(await screen.findByRole('button', { name: '第 2 格，等級 2 小葉球' })).toBeInTheDocument()
   })
-  it('shows both registered games on the home page and routes each card correctly', () => {
+  it('shows a gameplay preview for every card, including after filtering', () => {
+    render(<App />)
+    const games = screen.getByRole('region', { name: '選擇遊戲' })
+    const previews = () => Array.from(games.querySelectorAll('img'))
+    expect(previews()).toHaveLength(screen.getAllByRole('button', { name: /^開始 / }).length)
+    expect(previews()[0]).toHaveAttribute('fetchpriority', 'high')
+    expect(previews().at(-1)).toHaveAttribute('loading', 'lazy')
+    fireEvent.click(screen.getByRole('button', { name: '解解壓' }))
+    expect(previews().map(image => image.getAttribute('src'))).toEqual([
+      '/game-previews/window-wipe.webp', '/game-previews/cola-shake.webp', '/game-previews/tissue-roll.webp',
+    ])
+    fireEvent.click(screen.getByRole('button', { name: '全部遊戲' }))
+    expect(screen.getByRole('button', { name: '開始 Orchard Ten' })).toBeInTheDocument()
+  })
+  it('routes a game card to its registered game', () => {
     render(<App />)
     expect(screen.getByRole('heading', { name: 'Orchard Ten' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Color Links' })).toBeInTheDocument()

@@ -4,66 +4,22 @@ import { GAME_REGISTRY, type GameDefinition } from './gameRegistry'
 import type { AppStorage } from '../shared/storage/appStorage'
 import { AppHeader } from '../shared/components/AppHeader'
 import { SITE_NAMES } from './locale'
-import { CHINESE_HOME_HEADING, CHINESE_HOME_INTRO } from './seo'
+import { LibraryCard, LibraryFilters, LibraryIntro } from './Library'
 import './home.css'
 
 const GAME_CATEGORIES = { reactionTime: '憑感覺', shapeSense: '憑感覺', lengthSense: '憑感覺', secondSense: '憑感覺', fruitSum: '動動腦', colorLinks: '動動腦', slideTen: '動動腦', sproutIsland: '慢慢養', ashbound: '去冒險', tissueRoll: '解解壓', colaShake: '解解壓', windowWipe: '解解壓' } as const
-const FILTERS = ['全部遊戲', '憑感覺', '動動腦', '慢慢養', '去冒險', '解解壓'] as const
-const HERO_FRUIT = [2, 4, 6, 3, 1, 5, 1, 3, 2, 7, 4, 8, 6, 2, 9, 3, 5, 1, 4, 6, 7, 2, 8, 3, 1]
-
-function ArcadePreview() {
-  return (
-    <div className="arcade-preview" aria-hidden="true">
-      <div className="arcade-window-bar"><span><i /><i /><i /></span><span>ORCHARD TEN</span><span>01 / {String(GAME_REGISTRY.length).padStart(2, '0')}</span></div>
-      <div className="arcade-window-body">
-        <div className="arcade-score"><span>一點小挑戰</span><strong>剛剛好，湊成 10。</strong><span className="arcade-score-note">4 + 6 = <b>10</b> ✓</span></div>
-        <div className="arcade-fruit-board">{HERO_FRUIT.map((value, index) => <span key={index} className={`arcade-fruit fruit-tone-${index % 4}${index === 1 || index === 2 ? ' is-picked' : ''}`}>{value}</span>)}</div>
-        <div className="arcade-window-bottom"><span>框選數字 · 收穫好心情</span><span>✦ +10</span></div>
-      </div>
-      <span className="arcade-sticker">快樂，就這麼簡單。<span>JUST ONE MORE ROUND ↗</span></span>
-    </div>
-  )
+const SUMMARIES: Partial<Record<GameDefinition['id'], string>> = {
+  windowWipe: '拖動刮刀，讓雨後的小院一點一點清晰起來。',
+  reactionTime: '看到「按！」就點下去，看看自己有多快。',
+  colaShake: '用力搖一搖，打開瓶蓋看可樂噴多遠。',
+  tissueRoll: '慢慢抽、用力甩，還能撕下一角或揉成紙球。',
+  shapeSense: '徒手畫圓或多邊形，看看和標準圖形差多少。',
 }
-
+const FILTERS = ['全部遊戲', '憑感覺', '動動腦', '慢慢養', '去冒險', '解解壓'] as const
 type HomePageProps = {
   data: AppStorage
   onNavigate: (route: string) => void
   onSettings: () => void
-}
-
-function FruitPreview({ slide = false }: { slide?: boolean }) {
-  return (
-    <div className={`home-preview fruit-preview${slide ? ' slide-preview' : ''}`} aria-hidden="true">
-      <span className="preview-fruit fruit-a">4</span>
-      <span className="preview-fruit fruit-b">6</span>
-      {slide ? <span className="preview-slide-arrow">→</span> : <><span className="preview-fruit fruit-c">2</span><i className="preview-selection" /></>}
-      <em>10!</em>
-    </div>
-  )
-}
-
-const COLOR_PREVIEW_CELLS = [
-  'c1', 'empty', 'c2', 'empty', 'c3',
-  'empty', 'empty', 'c2', 'empty', 'empty',
-  'c4', 'c4', 'empty', 'c4', 'c4',
-  'empty', 'empty', 'c2', 'empty', 'empty',
-  'c3', 'empty', 'c2', 'empty', 'c1',
-] as const
-
-function ColorPreview() {
-  return (
-    <div className="home-preview color-preview" aria-hidden="true">
-      <div className="preview-color-grid">
-        {COLOR_PREVIEW_CELLS.map((cell, index) => (
-          <span key={`${cell}-${index}`} className={`preview-color-cell ${cell}`}>
-            {cell === 'c1' ? '●' : cell === 'c2' ? '◆' : cell === 'c3' ? '＋' : cell === 'c4' ? '≋' : ''}
-          </span>
-        ))}
-      </div>
-      <i className="preview-link horizontal" />
-      <i className="preview-link vertical" />
-    </div>
-  )
 }
 
 function formatBestTime(seconds: number | undefined): string {
@@ -73,8 +29,9 @@ function formatBestTime(seconds: number | undefined): string {
   return `${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`
 }
 
-function GameCard({ game, highScore, bestTimeSeconds, reactionBestMs, paperSheets, onOpen }: {
+function GameCard({ game, index, highScore, bestTimeSeconds, reactionBestMs, paperSheets, onOpen }: {
   game: GameDefinition
+  index: number
   highScore: number
   bestTimeSeconds?: number
   reactionBestMs?: number
@@ -98,17 +55,13 @@ function GameCard({ game, highScore, bestTimeSeconds, reactionBestMs, paperSheet
     ? highScore
     : `${formatBestTime(bestTimeSeconds)} · ${highScore} 格`
   return (
-    <article className={`game-choice-card game-${game.id}`} style={{ '--card-accent': game.accent } as React.CSSProperties}>
-      <button type="button" className="game-card-hitbox" onClick={onOpen} aria-label={`開始 ${game.name}`} />
-      <div className="game-card-copy">
-        <p className="eyebrow"><span>{GAME_CATEGORIES[game.id]}</span> / {isWindow ? '自由刮水' : isReaction ? '反應速度' : isCola ? '自由搖晃' : isTissue ? '3D 自由發洩' : isShape ? '徒手畫圖' : isLength ? '長度直覺' : isTiming ? '直覺計時' : game.id === 'slideTen' ? '滑動配對 · 試玩版' : isAshbound ? '回合策略' : isSprout ? '合成養成' : isFruit ? '數字益智' : '色彩消除'}</p>
-        <h2>{game.name}</h2>
-        <p>{game.description}</p>
-        {!isWindow && !isCola && <span className="local-record">{isReaction ? '本機最快反應' : recordLabel} <strong>{isReaction ? (reactionBestMs === undefined ? '—' : `${reactionBestMs} ms`) : recordValue}</strong></span>}
-      </div>
-      {isWindow ? <img className="home-preview window-preview" src={`${import.meta.env.BASE_URL}window-wipe/preview.webp`} width="300" height="240" alt="" loading="lazy" /> : isReaction ? <div className="home-preview timing-preview reaction-preview" aria-hidden="true"><span>按！</span></div> : isCola ? <img className="home-preview cola-preview" src={`${import.meta.env.BASE_URL}cola-shake/preview.webp`} width="300" height="240" alt="" loading="lazy" /> : isTissue ? <img className="home-preview tissue-preview" src={`${import.meta.env.BASE_URL}tissue-roll/preview.png`} width="300" height="240" alt="" loading="lazy" /> : isShape ? <div className="home-preview shape-preview" aria-hidden="true"><span /><span /></div> : isLength ? <div className="home-preview length-preview" aria-hidden="true"><span /><span /><small>JUST THIS LONG ↔</small></div> : isTiming ? <div className="home-preview timing-preview" aria-hidden="true"><span>3.000<small>JUST RIGHT ✦</small></span></div> : isAshbound ? <div className="home-preview ash-preview" aria-hidden="true"><span>†</span></div> : isSprout ? <div className="home-preview sprout-preview" aria-hidden="true"><span>✦</span><strong>🌱</strong><i>Lv. ∞</i></div> : isFruit ? <FruitPreview slide={game.id === 'slideTen'} /> : <ColorPreview />}
-      <span className="game-start-button" aria-hidden="true">開始遊戲 <span>↗</span></span>
-    </article>
+    <LibraryCard game={game} name={game.name} description={SUMMARIES[game.id] ?? game.description} index={index}
+      category={GAME_CATEGORIES[game.id]} onOpen={onOpen}
+      record={!isWindow && !isCola && <>
+        {isReaction ? '本機最快反應' : recordLabel}
+        <strong>{isReaction ? (reactionBestMs === undefined ? '—' : `${reactionBestMs} ms`) : recordValue}</strong>
+      </>}
+    />
   )
 }
 
@@ -121,27 +74,21 @@ export function HomePage({ data, onNavigate, onSettings }: HomePageProps) {
     <main className={`platform-shell home-shell arcade-home${data.globalSettings.reducedMotion || data.globalSettings.effectIntensity !== 'full' ? ' home-reduced-motion' : ''}`}>
       <a className="home-skip-link" href="#game-library-title">跳到遊戲列表</a>
       <AppHeader onSettings={onSettings} />
-      <section className="home-hero">
-        <div className="home-hero-copy">
-          <p className="eyebrow"><span className="home-status-dot" /> YOUR LITTLE PLAY BREAK</p>
-          <h1>{CHINESE_HOME_HEADING[0]}<br /><em>{CHINESE_HOME_HEADING[1]}</em></h1>
-          <p className="home-intro">{CHINESE_HOME_INTRO[0]}<br className="home-desktop-break" />{CHINESE_HOME_INTRO[1]}</p>
-          <div className="home-hero-actions"><button type="button" className="home-play-button" onClick={() => onNavigate('/games/fruit-sum')}>來玩 Orchard Ten <span aria-hidden="true">↗</span></button><a href="#game-library">逛逛遊戲廳 <span aria-hidden="true">↓</span></a></div>
-          <p className="home-hero-note"><span>✦</span> 打開就能玩 <i /> 進度自動存於本機</p>
-        </div>
-        <ArcadePreview />
+      <LibraryIntro />
+      <section id="game-library" className="library-toolbar" aria-label="挑選遊戲">
+        <LibraryFilters label="遊戲分類" options={FILTERS} selected={filter} onSelect={setFilter} total={GAME_REGISTRY.length} />
+        <button type="button" className="home-leaderboard-button" onClick={() => setLeaderboardOpen(true)}>
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M6 3h12v6a6 6 0 0 1-12 0zM6 5H2q0 7 5 7m11-7h4q0 7-5 7m-5 3v6m-5 0h10"/></svg>
+          線上排行榜
+        </button>
       </section>
-      <section id="game-library" className="home-library-heading" aria-labelledby="game-library-title">
-        <div><p className="eyebrow">PICK YOUR NEXT LITTLE JOY</p><h2 id="game-library-title" tabIndex={-1}>今天，想玩哪一種？<span>{String(GAME_REGISTRY.length).padStart(2, '0')} 款小遊戲</span></h2></div>
-        <button type="button" className="home-leaderboard-button" onClick={() => setLeaderboardOpen(true)}>線上排行榜 <span aria-hidden="true">↗</span></button>
-        <div className="home-filters" role="group" aria-label="遊戲分類">{FILTERS.map((item) => <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)}>{item}{item === '全部遊戲' ? <span>{String(GAME_REGISTRY.length).padStart(2, '0')}</span> : null}</button>)}</div>
-      </section>
-      <section className="game-choice-grid" aria-label="選擇遊戲">
-        {games.map((game) => {
+      <section className="library-grid" aria-label="選擇遊戲">
+        {games.map((game, index) => {
           const progress = game.id === 'windowWipe' ? undefined : data.games[game.id]
           return (
             <GameCard
               key={game.id}
+              index={index}
               game={game}
               highScore={progress?.highScore ?? 0}
               bestTimeSeconds={progress?.bestTimeSeconds}

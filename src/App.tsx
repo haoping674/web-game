@@ -112,7 +112,7 @@ function App() {
   return (
     <GameActivityContext.Provider value={reportGameActivity}>
       {pathname === HOME_ROUTE ? (
-        locale === 'en' ? <EnglishHomePage data={storage} onNavigate={go} onSettings={openSettings} /> : <HomePage data={storage} onNavigate={go} onSettings={openSettings} />
+        locale === 'en' ? <EnglishHomePage data={storage} onSettings={openSettings} /> : <HomePage data={storage} onNavigate={go} onSettings={openSettings} />
       ) : (
         <main id="game-content" className="platform-shell game-route-shell">
           <a className="home-skip-link" href="#game-content" onClick={(event) => {
