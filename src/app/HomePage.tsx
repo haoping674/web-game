@@ -1,3 +1,4 @@
+import { InfoLinks } from './InfoPage'
 import { useState } from 'react'
 import { LeaderboardDialog } from '../shared/leaderboard/LeaderboardDialog'
 import { GAME_REGISTRY, type GameDefinition } from './gameRegistry'
@@ -102,6 +103,7 @@ export function HomePage({ data, onNavigate, onSettings }: HomePageProps) {
       <aside className="home-closing-note"><span aria-hidden="true">✳</span><p>不用很厲害，也能玩得很開心。<small>每一局，都是留給自己的小休息。</small></p><a href="#game-library">再選一款 <span aria-hidden="true">↑</span></a></aside>
       <footer className="platform-footer">
         <span>{SITE_NAMES['zh-Hant']}</span>
+        <InfoLinks locale="zh-Hant" base={import.meta.env.BASE_URL} />
         <span>遊戲進度儲存在本機 · 自選登錄線上前 10 名</span>
       </footer>
       {leaderboardOpen ? <LeaderboardDialog onClose={() => setLeaderboardOpen(false)} /> : null}

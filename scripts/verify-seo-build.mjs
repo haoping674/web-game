@@ -6,7 +6,9 @@ const origin = 'https://games.haoping.tw'
 const read = (path) => readFile(new URL(`../dist/${path}`, import.meta.url), 'utf8')
 const sitemap = new JSDOM(await read('sitemap.xml'), { contentType: 'application/xml' }).window.document
 const urls = [...sitemap.querySelectorAll('url > loc')].map((node) => node.textContent)
-assert.equal(urls.length, 20, 'Sitemap must contain thirteen Chinese pages and seven English pages')
+const infoRoutes = ['/about', '/contact', '/privacy', '/terms'].flatMap(path => [path, '/en' + path])
+assert.equal(urls.length, 20 + infoRoutes.length)
+for (const route of infoRoutes) assert.ok(urls.includes(origin + route), route)
 assert.ok(urls.includes(`${origin}/games/reaction-time`), 'Reaction Time must have a Chinese index entry')
 assert.ok(urls.includes(`${origin}/games/tissue-roll`), 'Tissue Roll must have a Chinese index entry')
 assert.ok(urls.includes(`${origin}/games/cola-shake`), 'Cola Shake must have a Chinese index entry')
@@ -27,7 +29,13 @@ for (const url of urls) {
   assert.ok(document.querySelector('#root h1')?.textContent, `Missing non-JS content: ${file}`)
   const english = pathname === '/en' || pathname.startsWith('/en/')
   assert.equal(document.documentElement.lang, english ? 'en' : 'zh-Hant', file)
-  assert.equal(document.querySelectorAll(english ? '#root a[href^="/en/games/"]' : '#root a[href^="/games/"]').length, english ? 6 : 12, file)
+  const info = infoRoutes.includes(pathname)
+  if (info || pathname === '/' || pathname === '/en') {
+    for (const route of infoRoutes.filter(path => path.startsWith('/en/') === english)) {
+      assert.ok(document.querySelector(`#root a[href="${route}"]`), file)
+    }
+  }
+  if (!info) assert.equal(document.querySelectorAll(english ? '#root a[href^="/en/games/"]' : '#root a[href^="/games/"]').length, english ? 6 : 12, file)
   if (english) {
     assert.ok(!/[\u3400-\u9fff]/.test(document.querySelector('#root').textContent), file)
     const alternates = [...document.querySelectorAll('link[hreflang]')]
@@ -49,6 +57,11 @@ for (const url of urls) {
     if (!english) {
       assert.ok(document.querySelector('meta[name="description"]').content.includes('免費網頁小遊戲'), file)
     }
+  } else if (info) {
+    assert.deepEqual(titleParts, [heading, siteName])
+    assert.ok(document.querySelector('article h2'), file)
+    assert.equal(document.querySelector('[aria-current="page"]')?.getAttribute('href'), pathname)
+    if (pathname.endsWith('/contact')) assert.ok(document.querySelector('a[href^="mailto:"]'), file)
   } else {
     assert.equal(titleParts.length, 3, file)
     assert.equal(titleParts[0], heading, file)
@@ -78,5 +91,5 @@ for (const agent of ['*', 'OAI-SearchBot', 'ChatGPT-User']) {
 assert.ok(robots.includes(`Sitemap: ${origin}/sitemap.xml`))
 assert.ok(!/Disallow:\s*\//i.test(robots))
 const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'))
-assert.deepEqual(config.rewrites, [{ source: '/en', destination: '/en.html' }, { source: '/en/games/:game', destination: '/en/games/:game.html' }, { source: '/games/:game', destination: '/games/:game.html' }])
+assert.deepEqual(config.rewrites, [{ source: '/en', destination: '/en.html' }, { source: '/en/games/:game', destination: '/en/games/:game.html' }, { source: '/games/:game', destination: '/games/:game.html' }, ...infoRoutes.sort((a, b) => Number(a.startsWith('/en/')) - Number(b.startsWith('/en/'))).map(source => ({ source, destination: source + '.html' }))])
 console.log(`SEO build verified: ${urls.length} unique titles and canonicals, site names, non-JS content, crawlable links, assets, sitemap and robots rules.`)

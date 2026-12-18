@@ -117,3 +117,25 @@
 }
 @media (prefers-reduced-motion: reduce) { .arcade-home *, .arcade-home *::before, .arcade-home *::after { transition: none !important; } }
 .home-reduced-motion *, .home-reduced-motion *::before, .home-reduced-motion *::after { transition: none !important; }
+
+/* Site information stays below the library and out of gameplay. */
+.arcade-home .platform-footer { flex-wrap: wrap; align-items: center; gap: .25rem 1rem; padding-bottom: env(safe-area-inset-bottom); }
+.info-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.1rem; font: 600 .875rem/1.5 var(--body-font); }
+.info-links a, .info-shell article a { color: var(--home-green); text-underline-offset: .25em; min-block-size: 44px; display: inline-flex; align-items: center; overflow-wrap: anywhere; }
+.info-links a:not(:hover, :focus-visible, [aria-current]) { text-decoration: none; }
+.info-links a[aria-current] { text-decoration-thickness: 2px; font-weight: 900; }
+.info-shell { padding-block: max(1rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-bottom)); }
+.info-shell .platform-header { flex-wrap: wrap; gap: .25rem 1rem; }
+.info-shell .platform-home-button { display: inline-flex; align-items: center; font-size: .875rem; }
+.info-shell article, .info-shell .info-links { max-inline-size: 42rem; margin-inline: auto; }
+.info-shell article { margin-block: clamp(2rem, 6vw, 4rem); overflow-wrap: anywhere; }
+.info-shell article h1 { margin: 0 0 .75rem; font-size: clamp(2rem, 1.5rem + 2vw, 3rem); line-height: 1.25; letter-spacing: -.04em; }
+.info-shell article time { color: #546451; font-size: .875rem; }
+.info-shell article h2 { margin: 2rem 0 .5rem; font-size: 1.25rem; line-height: 1.45; letter-spacing: 0; color: var(--home-green); }
+.info-shell article p { margin: .5rem 0; font-size: 1rem; line-height: 1.85; text-wrap: pretty; }
+.info-shell article a { max-inline-size: 100%; font-weight: 700; }
+.info-shell .info-links { border-block-start: 1px solid #d6dccd; padding-block-start: .75rem; }
+@media (max-width: 760px) {
+  .arcade-home .platform-footer { align-items: flex-start; flex-direction: column; }
+  .info-links { gap: 0 .85rem; }
+}

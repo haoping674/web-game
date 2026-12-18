@@ -1,3 +1,4 @@
+import { InfoLinks } from './InfoPage'
 import { useState } from 'react'
 import { LibraryCard, LibraryFilters, LibraryIntro } from './Library'
 import { AppHeader } from '../shared/components/AppHeader'
@@ -41,6 +42,8 @@ export function EnglishHomePage({ data, onSettings }: {
           record={<>{label} <strong>{data.games[id].highScore}</strong></>} />
       })}
     </section>
-    <footer className="platform-footer"><span>{SITE_NAMES.en}</span><span>Progress saved on this device</span></footer>
+    <footer className="platform-footer"><span>{SITE_NAMES.en}</span>
+        <InfoLinks locale="en" base={import.meta.env.BASE_URL} />
+        <span>Progress saved on this device</span></footer>
   </main>
 }

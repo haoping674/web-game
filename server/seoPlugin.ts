@@ -1,3 +1,8 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { InfoPage, InfoLinks } from '../src/app/InfoPage.tsx'
+import { infoPages } from '../src/app/infoPages.ts'
+import { withoutLocale } from '../src/app/locale.ts'
 import { ENGLISH_GUIDES } from '../src/app/englishGuides.ts'
 import { ENGLISH_GAME_IDS, ENGLISH_GAMES, localizedPath, SITE_NAMES } from '../src/app/locale.ts'
 import { GAME_GUIDES } from '../src/app/gameGuides.ts'
@@ -40,7 +45,11 @@ export function seoPlugin(): Plugin {
     const guide = game ? (english ? ENGLISH_GUIDES[game.id as keyof typeof ENGLISH_GUIDES] : GAME_GUIDES[game.id]) : null
     const headings = english ? ['Controls', 'Rules', 'Scoring and records', 'Try this'] : ['操作方式', '遊戲規則', '計分與紀錄', '試試這個方法']
     const guideHtml = guide ? `<section aria-label="${english ? 'Play guide' : '遊玩指南'}"><h2>${escapeHtml(name)}${english ? ' play guide' : '遊玩指南'}</h2><p>${escapeHtml(guide.goal)}</p>${[[headings[0]!, guide.controls], [headings[1]!, guide.rules], [headings[2]!, guide.scoring], [headings[3]!, guide.tip]].map(([heading, text]) => `<h3>${escapeHtml(heading)}</h3><p>${escapeHtml(text)}</p>`).join('')}</section>` : ''
-    const content = `<main><h1>${escapeHtml(name)}</h1><p>${escapeHtml(description)}</p>${game ? `<p>${english ? 'Enable JavaScript to play. Progress is saved on this device.' : '這款遊戲需要啟用 JavaScript。遊戲進度儲存在本機。'}</p><a href="${href(localizedPath('/', locale))}">${english ? 'Back to games' : '返回遊戲廳'}</a>` : ''}${guideHtml}<nav aria-label="${english ? 'Games' : '遊戲列表'}"><ul>${games.map((entry) => `<li><a href="${href(localizedPath(entry.route, locale))}">${escapeHtml(english ? ENGLISH_GAMES[entry.id as keyof typeof ENGLISH_GAMES].name : entry.name)}</a><p>${escapeHtml(english ? ENGLISH_GAMES[entry.id as keyof typeof ENGLISH_GAMES].description : entry.description)}</p></li>`).join('')}</ul></nav></main>`
+    const route = withoutLocale(pathname)
+    const footer = route === '/' ? renderToStaticMarkup(createElement(InfoLinks, { locale, base })) : ''
+    const content = infoPages[locale][route]
+      ? renderToStaticMarkup(createElement(InfoPage, { locale, base, route }))
+      : `<main><h1>${escapeHtml(name)}</h1><p>${escapeHtml(description)}</p>${game ? `<p>${english ? 'Enable JavaScript to play. Progress is saved on this device.' : '這款遊戲需要啟用 JavaScript。遊戲進度儲存在本機。'}</p><a href="${href(localizedPath('/', locale))}">${english ? 'Back to games' : '返回遊戲廳'}</a>` : ''}${guideHtml}<nav aria-label="${english ? 'Games' : '遊戲列表'}"><ul>${games.map((entry) => `<li><a href="${href(localizedPath(entry.route, locale))}">${escapeHtml(english ? ENGLISH_GAMES[entry.id as keyof typeof ENGLISH_GAMES].name : entry.name)}</a><p>${escapeHtml(english ? ENGLISH_GAMES[entry.id as keyof typeof ENGLISH_GAMES].description : entry.description)}</p></li>`).join('')}</ul></nav>${footer}</main>`
     const alternates = languageAlternates(pathname, base).map(entry => `<link rel="alternate" hreflang="${entry.locale}" href="${escapeHtml(entry.url)}" />`).join('')
     const websiteData = pathname === '/' ? `<script type="application/ld+json">${JSON.stringify({
       '@context': 'https://schema.org',
@@ -72,8 +81,9 @@ export function seoPlugin(): Plugin {
       }
       const template = index.source
       index.source = renderPage(template, '/')
-      const englishRoutes = ['/en', ...GAME_REGISTRY.filter(game => ENGLISH_GAME_IDS.some(id => id === game.id)).map(game => '/en' + game.route)]
-      for (const route of englishRoutes) {
+      const infoRoutes = Object.keys(infoPages['zh-Hant'])
+      const englishRoutes = ['/en', ...Object.keys(infoPages.en).map(route => localizedPath(route, 'en')), ...GAME_REGISTRY.filter(game => ENGLISH_GAME_IDS.some(id => id === game.id)).map(game => '/en' + game.route)]
+      for (const route of [...infoRoutes, ...englishRoutes]) {
         this.emitFile({ type: 'asset', fileName: route.slice(1) + '.html', source: renderPage(template, route) })
       }
       for (const game of GAME_REGISTRY) {
@@ -82,7 +92,7 @@ export function seoPlugin(): Plugin {
       const sitemapUrl = `${SITE_ORIGIN}${base}sitemap.xml`
       const rules = ['User-agent: *', 'Allow: /', '', 'User-agent: OAI-SearchBot', 'Allow: /', '', 'User-agent: ChatGPT-User', 'Allow: /', '', `Sitemap: ${sitemapUrl}`, ''].join('\n')
       this.emitFile({ type: 'asset', fileName: 'robots.txt', source: rules })
-      const urls = ['/', ...GAME_REGISTRY.map((game) => game.route), ...englishRoutes].map((route) => `<url><loc>${escapeHtml(pageMetadata(route, base).url)}</loc></url>`).join('')
+      const urls = ['/', ...infoRoutes, ...GAME_REGISTRY.map((game) => game.route), ...englishRoutes].map((route) => `<url><loc>${escapeHtml(pageMetadata(route, base).url)}</loc></url>`).join('')
       this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>\n` })
     },
   }

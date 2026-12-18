@@ -1,3 +1,5 @@
+import { InfoPage } from './app/InfoPage'
+import { infoPages } from './app/infoPages'
 import { translate } from './app/translate'
 import { localeFromPath, withoutLocale, localizedPath, ENGLISH_GAME_IDS } from './app/locale'
 import { EnglishHomePage } from './app/EnglishHomePage'
@@ -80,7 +82,8 @@ function App() {
   }, [pathname])
   const fruitRoute = '/games/fruit-sum'
   const colorRoute = '/games/color-links'
-  const knownRoute = pathname === HOME_ROUTE || GAME_REGISTRY.some((game) => game.route === pathname && (locale !== 'en' || ENGLISH_GAME_IDS.some(id => id === game.id)))
+  const isInfo = Object.hasOwn(infoPages[locale], pathname)
+  const knownRoute = isInfo || pathname === HOME_ROUTE || GAME_REGISTRY.some((game) => game.route === pathname && (locale !== 'en' || ENGLISH_GAME_IDS.some(id => id === game.id)))
 
   useEffect(() => {
     if (knownRoute) updatePageMetadata(fullPathname)
@@ -111,7 +114,7 @@ function App() {
 
   return (
     <GameActivityContext.Provider value={reportGameActivity}>
-      {pathname === HOME_ROUTE ? (
+      {isInfo ? <InfoPage locale={locale} route={pathname} base={import.meta.env.BASE_URL} /> : pathname === HOME_ROUTE ? (
         locale === 'en' ? <EnglishHomePage data={storage} onSettings={openSettings} /> : <HomePage data={storage} onNavigate={go} onSettings={openSettings} />
       ) : (
         <main id="game-content" className="platform-shell game-route-shell">
