@@ -35,7 +35,11 @@ for (const url of urls) {
       assert.ok(document.querySelector(`#root a[href="${route}"]`), file)
     }
   }
-  if (!info) assert.equal(document.querySelectorAll(english ? '#root a[href^="/en/games/"]' : '#root a[href^="/games/"]').length, english ? 6 : 12, file)
+  if (pathname.includes('/games/')) {
+    const related = [...document.querySelectorAll('.game-note a')].map(a => a.getAttribute('href'))
+    assert.equal(new Set(related).size, 3, file)
+    assert.ok(related.every(path => path !== pathname && urls.includes(origin + path) && path.startsWith('/en') === english), file)
+  } else if (!info) assert.equal(document.querySelectorAll(english ? '#root a[href^="/en/games/"]' : '#root a[href^="/games/"]').length, english ? 6 : 12, file)
   if (english) {
     assert.ok(!/[\u3400-\u9fff]/.test(document.querySelector('#root').textContent), file)
     const alternates = [...document.querySelectorAll('link[hreflang]')]
@@ -77,7 +81,14 @@ for (const url of urls) {
       alternateName: 'Got a Minute?',
     })
   } else {
-    assert.equal(websiteData, null, file)
+    if (!info && pathname !== '/en') {
+      const game = JSON.parse(websiteData.textContent)
+      assert.equal(game['@type'], 'VideoGame')
+      assert.equal(game.url, url)
+      assert.equal(game.name, heading)
+      assert.equal(game.image, document.querySelector('meta[property="og:image"]').content)
+      await access(new URL('../dist' + new URL(game.image).pathname, import.meta.url))
+    } else assert.equal(websiteData, null, file)
   }
   titles.add(document.title)
   const script = document.querySelector('script[type="module"][src]')

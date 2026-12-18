@@ -41,7 +41,7 @@
   box-shadow: 0 3px 0 #30462209;
   transition: box-shadow 180ms, border-color 180ms;
 }
-.library-target { position: absolute; inset: 0; z-index: 1; border-radius: inherit; background: transparent; border: none; cursor: pointer; }
+.library-target { color: inherit; text-decoration: none; }
 .library-target:focus-visible, .library-toolbar :focus-visible { outline: 3px solid #286043; outline-offset: 3px; }
 .library-card img { width: 100%; height: auto; aspect-ratio: 2; border-radius: 17px 17px 0 0; object-fit: cover; border-bottom: 1px solid #26361712; background: #e9ecdf; }
 .library-copy { position: relative; padding: 18px 20px; display: flex; flex-direction: column; flex: 1; }

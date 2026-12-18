@@ -10,7 +10,8 @@ function deploymentBasePath(): string {
 
 export function readAppPathname(): string {
   const base = deploymentBasePath()
-  const pathname = window.location.pathname
+  // Cached PWA navigations may bypass the host's canonical redirects.
+  const pathname = window.location.pathname.replace(/\/index\.html$/, '/').replace(/\.html$/, '').replace(/\/+$/, '') || '/'
   if (base && pathname.startsWith(base)) {
     const relative = pathname.slice(base.length)
     return relative.startsWith('/') ? relative : `/${relative}`

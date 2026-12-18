@@ -336,3 +336,10 @@
 .immersive-reset:not(:disabled):active::before { background: rgb(17 24 23 / .91); }
 .immersive-reset:focus-visible { outline: 2px solid #fff; outline-offset: -1px; box-shadow: 0 0 0 2px #263836; }
 .immersive-reset:disabled { opacity: .55; cursor: default; }
+
+.game-note { margin-block-start: 2rem; border-block-start: 1px solid var(--line); padding-block-start: 1.5rem; }
+.game-note h3 { margin: 0; font-size: 1.075rem; line-height: 1.55; }
+.game-note p { max-inline-size: 70ch; margin: .5rem 0; line-height: 1.9; }
+.game-note nav { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+.game-note a { display: inline-flex; gap: .35rem; align-items: center; min-block-size: 44px; color: inherit; font-weight: 700; text-underline-offset: .25em; }
+.game-note a:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }

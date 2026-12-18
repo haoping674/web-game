@@ -1,3 +1,4 @@
+import { toAppUrl } from './router'
 import type { ReactNode } from 'react'
 import type { GameDefinition } from './gameRegistry'
 import { CHINESE_HOME_HEADING } from './seo'
@@ -60,10 +61,13 @@ export function LibraryCard({ game, name, description, category, index, record, 
   const slug = game.route.slice('/games/'.length)
   const preview = href && game.id === 'secondSense' ? 'en-second-sense' : slug
   return (
-    <article className="library-card" data-game={game.id}>
-      {href
-        ? <a className="library-target" href={href} aria-label={`Play ${name}`} />
-        : <button type="button" className="library-target" onClick={onOpen} aria-label={`開始 ${name}`} />}
+    <a className="library-card library-target" data-game={game.id} href={href ?? toAppUrl(game.route)}
+      aria-label={href ? `Play ${name}` : `開始 ${name}`}
+      onClick={event => {
+        if (!onOpen || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+        event.preventDefault()
+        onOpen()
+      }}>
       <img src={`${import.meta.env.BASE_URL}game-previews/${preview}.webp`} width="640" height="320"
         alt="" loading={index < 3 ? 'eager' : 'lazy'} fetchPriority={index === 0 ? 'high' : undefined} />
       <div className="library-copy">
@@ -73,6 +77,6 @@ export function LibraryCard({ game, name, description, category, index, record, 
         {record && <div className="library-record">{record}</div>}
         <span className="library-arrow" aria-hidden="true">↗</span>
       </div>
-    </article>
+    </a>
   )
 }
